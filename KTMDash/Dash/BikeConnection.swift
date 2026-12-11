@@ -131,6 +131,13 @@ final class BikeConnection: NSObject, ObservableObject {
         didSet { UserDefaults.standard.set(authReplyDelayMs, forKey: "authReplyDelayMs") }
     }
 
+    /// KTMDash: discover every service rather than only the two upstream asks
+    /// for. Useful for the Bike Data screen, but it is extra GATT traffic
+    /// during the handshake window, so it defaults to off.
+    @Published var fullGattScan: Bool = UserDefaults.standard.bool(forKey: "fullGattScan") {
+        didSet { UserDefaults.standard.set(fullGattScan, forKey: "fullGattScan") }
+    }
+
     /// KTMDash: diagnostic reads deferred until after authentication.
     private var pendingDiagnosticReads: [CBCharacteristic] = []
 
@@ -162,6 +169,13 @@ final class BikeConnection: NSObject, ObservableObject {
 
     override init() {
         super.init()
+        // KTMDash: the handshake experiments default to upstream behaviour.
+        // A toggle left on from an earlier session silently changed how every
+        // later attempt behaved, which cost real debugging time at the bike.
+        if useWriteWithoutResponse {
+            useWriteWithoutResponse = false
+            AppLog.log("BLE", "reset write-without-response to upstream default")
+        }
         central = CBCentralManager(
             delegate: self,
             queue: nil,
@@ -753,11 +767,16 @@ extension BikeConnection: CBCentralManagerDelegate {
         state = .handshaking
         bikeName = peripheral.name ?? bikeName
         startHandshakeTimeout()
-        // KTMDash: discover every service, not just 0700/0100. The read-only
-        // Bike Data screen needs the full GATT table to work out what this
-        // particular dash exposes (0600 PRPC telemetry, 0000 base/VIN, 0x180A
-        // device info, and the undocumented 0200/0300 seen on some bikes).
-        peripheral.discoverServices(nil)
+        // KTMDash: default to exactly what upstream KTMNav asks for. Widening
+        // this to discoverServices(nil) is a behavioural change against a dash
+        // that is known to work with the narrow list, so the full GATT dump is
+        // opt-in rather than the default.
+        if fullGattScan {
+            AppLog.log("BLE", "discovering ALL services (full GATT scan enabled)")
+            peripheral.discoverServices(nil)
+        } else {
+            peripheral.discoverServices([BccuProtocol.mainService, BccuProtocol.rcmService])
+        }
     }
 
     func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: Error?) {

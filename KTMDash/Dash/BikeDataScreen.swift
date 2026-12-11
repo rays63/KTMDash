@@ -62,6 +62,15 @@ struct BikeDataScreen: View {
 
                 // Pairing experiments: the handshake has never completed against
                 // a real dash, so both of these need to be changeable at the bike.
+                Toggle("Full GATT scan", isOn: $bike.fullGattScan)
+                    .font(.system(size: 15))
+                    .foregroundStyle(Theme.primaryText)
+                    .tint(Theme.accent)
+                Text("Off matches KTMNav exactly (services 0700 and 0100 only). On discovers every service for the dump, but adds traffic during the handshake.")
+                    .font(.system(size: 12))
+                    .foregroundStyle(Theme.secondaryText)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
                 Toggle("Write without response", isOn: $bike.useWriteWithoutResponse)
                     .font(.system(size: 15))
                     .foregroundStyle(Theme.primaryText)
