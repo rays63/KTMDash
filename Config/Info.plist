@@ -19,7 +19,13 @@
 	<array>
 		<string>location</string>
 		<string>audio</string>
+		<string>bluetooth-central</string>
 	</array>
+
+	<!-- Phase 2: the dash link must survive the phone being pocketed, and
+	     BikeConnection opts into CoreBluetooth state restoration. -->
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>KTMDash connects to your bike's dash over Bluetooth to show turns and read what the dash exposes.</string>
 
 	<!-- Required by the Navigation SDK setup docs (step 11). -->
 	<key>NSLocationWhenInUseUsageDescription</key>

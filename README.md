@@ -77,9 +77,17 @@ xcodebuild test -project KTMDash.xcodeproj -scheme KTMDash \
 ```
 Config/           xcconfig build settings, Info.plist
 KTMDash/
-  App/            entry point, SDK bootstrap, settings, theme
+  App/            entry point, SDK bootstrap, settings, theme, environment
+  Permissions/    location, notifications, Google terms gate
+  Search/         Places autocomplete, link parser, recents
+  Navigation/     session wrapper, turn model, ride screen, debug panel
+  Dash/           vendored KTMNav BLE stack + read-only bike diagnostics
+  Diagnostics/    JSONL ride log and viewer
 KTMDashTests/     unit tests
 ```
+
+Five tabs: **Ride** (debug-first, collapsible map), **Search**, **Bike**
+(read-only diagnostics), **Log**, **Settings**.
 
 `KTMDash/` and `KTMDashTests/` are Xcode *file-system synchronized groups*
 (`objectVersion = 77`): new Swift files are picked up from disk automatically,
@@ -94,6 +102,8 @@ with no `project.pbxproj` edit needed.
 | `NSMotionUsageDescription` | Pre-announced as required by a future Nav SDK major release |
 | `UIBackgroundModes: location` | Apple: setting `allowsBackgroundLocationUpdates` without it is a fatal error |
 | `UIBackgroundModes: audio` | Required by the Navigation SDK's Xcode setup |
+| `UIBackgroundModes: bluetooth-central` | The dash link must survive a pocketed phone |
+| `NSBluetoothAlwaysUsageDescription` | Connecting to the dash |
 
 ## Known limitations
 
@@ -109,9 +119,17 @@ with no `project.pbxproj` edit needed.
 - **Places session tokens will not close.** The design passes a Place ID straight
   to a navigation waypoint and never calls Place Details, so autocomplete is
   billed per request rather than per session.
-- **No bike telemetry.** The dash BLE link is a display protocol: the phone
-  writes text and icons, and receives only handlebar button presses. There is no
-  speed, RPM, fuel, gear or odometer data.
+- **Bike telemetry is not available.** A 64-datapoint signal schema exists
+  (RPM, gear, fuel level and range, odometer, coolant and oil temperature, lean
+  angle, wheel speeds, TPMS) and its wire format over the dash's PRPC channel
+  (service `0600`) is documented byte-exact. But nobody has got a dash to
+  stream it — the KTM-Nav-GEN3 project reports "the service is present but the
+  writes are rejected", and lists it as an open problem. KTMDash therefore
+  reports **whether** your dash exposes PRPC, and does not attempt the writes.
+  What it can read today: Device Information strings, VIN, handlebar buttons,
+  and the full GATT table.
+- **Whether a Duke 200 exposes PRPC at all is unknown** until the Bike tab is
+  run against the real bike. Service presence varies by model year and firmware.
 - **KTM Connect must not be connected to the bike at the same time** as KTMDash.
 
 ## Credits

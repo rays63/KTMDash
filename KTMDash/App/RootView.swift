@@ -16,6 +16,10 @@ struct RootView: View {
                 .tabItem { Label("Search", systemImage: "magnifyingglass") }
                 .tag(AppEnvironment.Tab.search)
 
+            BikeDataScreen()
+                .tabItem { Label("Bike", systemImage: "bicycle") }
+                .tag(AppEnvironment.Tab.bike)
+
             LogScreen()
                 .tabItem { Label("Log", systemImage: "list.bullet.rectangle") }
                 .tag(AppEnvironment.Tab.log)

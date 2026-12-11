@@ -20,13 +20,16 @@ licences**, via `GMSNavigationServices.openSourceLicenseInfo()`.
 
 ---
 
-## KTM dash BLE protocol (BCCU) — Phase 2
+## KTM dash BLE protocol (BCCU)
 
-> Not yet present in this repository. This section is recorded now because the
-> attribution chain is a fixed decision, and will apply the moment the code lands
-> under `KTMDash/Dash/`.
+Present in this repository under `KTMDash/Dash/`. Every vendored file carries the
+combined MIT notice below in its header, and KTMDash's own changes inside those
+files are marked with `KTMDash:` comments.
 
-The dash protocol and session crypto will be reused from:
+Vendored files: `BccuCrypto.swift`, `BccuProtocol.swift`, `BikeConnection.swift`,
+`KeyStore.swift`.
+
+The dash protocol and session crypto are reused from:
 
 **KTMNav** — https://github.com/vxnu20/KTMNav
 Files: `KTMNav/BLE/BikeConnection.swift`, `BccuCrypto.swift`, `BccuProtocol.swift`, `KeyStore.swift`.
@@ -68,3 +71,19 @@ SOFTWARE.
 
 KTM, Husqvarna and KTM Connect are trademarks of their respective owners.
 KTMDash is not affiliated with, endorsed by, or supported by KTM.
+
+
+---
+
+## KTM telemetry signal schema
+
+`KTMDash/Dash/` reports which services a dash exposes, including the PRPC
+telemetry channel. The 64-datapoint signal schema referenced in that reporting
+originates from the official KTM Connect app's `assets/CUKT_bCCU.json`
+("Datapoint master schema ktm-telemetry service in bCCU"), documented in
+[KTM-Nav-GEN3](https://github.com/Pavanayi1/KTM-Nav-GEN3) (MIT).
+
+KTMDash does **not** bundle that schema file and does **not** write to the PRPC
+channel. It only reports whether the service is present. Per the KTM-Nav-GEN3
+README, telemetry streaming is unsolved: "the service is present but the writes
+are rejected."

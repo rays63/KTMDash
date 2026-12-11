@@ -1,3 +1,4 @@
+import CoreLocation
 import Foundation
 import GoogleNavigation
 
@@ -67,7 +68,14 @@ final class NavigationService: NSObject, ObservableObject {
         // Keep road-snapped location flowing once the phone is pocketed.
         // "Whether the delegate should still receive location updates when the
         // app is in the background. Defaults to NO."
+        //
+        // The flag alone does nothing: updates must also be started, as the
+        // official DataBackViewController sample does. Logging these is how the
+        // ride log shows whether location kept flowing while the screen was off.
+        // https://github.com/googlemaps-samples/ios-navigation-sdk-samples
         session.roadSnappedLocationProvider?.allowsBackgroundLocationUpdates = true
+        session.roadSnappedLocationProvider?.add(self)
+        session.roadSnappedLocationProvider?.startUpdatingLocation()
 
         session.navigator?.add(self)
         session.navigator?.voiceGuidance = settings.voiceGuidance ? .alertsAndGuidance : .silent
@@ -129,6 +137,9 @@ final class NavigationService: NSObject, ObservableObject {
     func stop() {
         session?.navigator?.isGuidanceActive = false
         session?.navigator?.clearDestinations()
+        // The SDK is explicit that this must be called when road-snapped
+        // location is no longer needed, "in order to avoid battery drain".
+        session?.roadSnappedLocationProvider?.stopUpdatingLocation()
         phase = .idle
         destinationTitle = nil
         turn = .idle()
@@ -197,6 +208,26 @@ extension NavigationService: GMSNavigatorListener {
     nonisolated func navigatorDidChangeRoute(_ navigator: GMSNavigator) {
         Task { @MainActor in
             RideLog.shared.log(.nav, "route_changed")
+        }
+    }
+}
+
+// MARK: - GMSRoadSnappedLocationProviderListener
+
+/// Road-snapped positions are logged purely as evidence for the Phase 1
+/// background question: if these keep arriving while `appState` is "background",
+/// location did not stall when the phone locked.
+extension NavigationService: GMSRoadSnappedLocationProviderListener {
+
+    nonisolated func locationProvider(_ locationProvider: GMSRoadSnappedLocationProvider,
+                                      didUpdate location: CLLocation) {
+        let accuracy = location.horizontalAccuracy
+        let speed = location.speed
+        Task { @MainActor in
+            RideLog.shared.log(.gps, "road_snapped", [
+                "accuracy": String(format: "%.1f", accuracy),
+                "speed": String(format: "%.1f", max(speed, 0)),
+            ])
         }
     }
 }

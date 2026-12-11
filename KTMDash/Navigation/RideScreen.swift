@@ -209,7 +209,7 @@ struct RideScreen: View {
         guard let destination = env.selectedDestination else { return }
 
         // The session is nil until the terms are accepted, so gate on them first.
-        env.terms.presentIfNeeded { accepted in
+        env.requestAllPermissions { accepted in
             guard accepted else { return }
             guard let waypoint = destination.waypoint() else {
                 RideLog.shared.logError("waypoint_nil", "could not build waypoint for \(destination.label)")

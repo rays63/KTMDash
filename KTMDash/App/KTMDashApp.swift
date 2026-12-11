@@ -19,6 +19,7 @@ struct KTMDashApp: App {
             RootView()
                 .environmentObject(env)
                 .environmentObject(settings)
+                .environmentObject(env.bike)
                 .preferredColorScheme(.dark)
                 .tint(Theme.accent)
         }
