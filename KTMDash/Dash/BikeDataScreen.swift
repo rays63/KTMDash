@@ -74,6 +74,18 @@ struct BikeDataScreen: View {
                     .foregroundStyle(Theme.secondaryText)
                     .frame(maxWidth: .infinity, alignment: .leading)
 
+                Picker("Reply delay", selection: $bike.authReplyDelayMs) {
+                    Text("0 ms").tag(0)
+                    Text("50").tag(50)
+                    Text("150").tag(150)
+                    Text("400").tag(400)
+                }
+                .pickerStyle(.segmented)
+                Text("Delay before answering the dash's nonce.")
+                    .font(.system(size: 12))
+                    .foregroundStyle(Theme.secondaryText)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
                 Button("Forget bike and clear keys") {
                     bike.forgetBike()
                 }

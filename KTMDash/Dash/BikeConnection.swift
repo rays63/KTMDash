@@ -126,6 +126,14 @@ final class BikeConnection: NSObject, ObservableObject {
         didSet { UserDefaults.standard.set(useWriteWithoutResponse, forKey: "useWriteWithoutResponse") }
     }
 
+    /// KTMDash: milliseconds to wait before answering the dash's nonce.
+    @Published var authReplyDelayMs: Int = UserDefaults.standard.integer(forKey: "authReplyDelayMs") {
+        didSet { UserDefaults.standard.set(authReplyDelayMs, forKey: "authReplyDelayMs") }
+    }
+
+    /// KTMDash: diagnostic reads deferred until after authentication.
+    private var pendingDiagnosticReads: [CBCharacteristic] = []
+
     /// KTMDash: the first auth frame of this connection, to detect nonce repeats.
     private var firstAuthFrame: [UInt8]?
     private var tempIv: [UInt8]?
@@ -286,6 +294,7 @@ final class BikeConnection: NSObject, ObservableObject {
         greetingTimer?.cancel(); bannerClearTimer?.cancel()
         tempIv = nil; tempSecret = nil; sessionKeys = nil; activeKey = nil
         firstAuthFrame = nil  // KTMDash
+        pendingDiagnosticReads.removeAll()  // KTMDash
         characteristics.removeAll()
         queue.removeAll(); opInFlight = false
         sentGuidance = nil
@@ -349,7 +358,20 @@ final class BikeConnection: NSObject, ObservableObject {
             tempSecret = t.secret
             AppLog.log("AuthHex", "m1 \(Self.hex(m1))")
             AppLog.log("AuthHex", "m2 \(Self.hex(m2))")
-            enqueue(.write(BccuProtocol.authReply, m2, coalesce: false))
+            // KTMDash: optional delay before replying. We answer m1 within a
+            // millisecond, far faster than the Android app ever does; if the
+            // dash is still settling its indication when the reply lands, it
+            // may discard it. Configurable so it can be tried at the bike.
+            if authReplyDelayMs > 0 {
+                let delay = Double(authReplyDelayMs) / 1000.0
+                AppLog.log("Auth", "replying m2 after \(authReplyDelayMs)ms delay")
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                    guard let self, self.tempIv != nil else { return }
+                    self.enqueue(.write(BccuProtocol.authReply, m2, coalesce: false))
+                }
+            } else {
+                enqueue(.write(BccuProtocol.authReply, m2, coalesce: false))
+            }
             return
         }
 
@@ -419,6 +441,14 @@ final class BikeConnection: NSObject, ObservableObject {
         handshakeRecoveries = 0
         state = .authenticated
         if characteristics[BccuProtocol.rcmRemoteControl] != nil { enqueue(.subscribe(BccuProtocol.rcmRemoteControl)) }
+
+        // KTMDash: safe to gather diagnostics now that the session is up.
+        let reads = pendingDiagnosticReads
+        pendingDiagnosticReads.removeAll()
+        if let p = peripheral, !reads.isEmpty {
+            AppLog.log("BLE", "running \(reads.count) deferred diagnostic reads")
+            for c in reads { p.readValue(for: c) }
+        }
 
         if let g = currentGuidance {
             sentGuidance = nil
@@ -585,13 +615,16 @@ final class BikeConnection: NSObject, ObservableObject {
         AppLog.log("BLE", "\(shortCode(service.uuid)): " +
                    chars.map { "\(shortCode($0.uuid))[\($0.propertyList)]" }.joined(separator: " "))
 
-        // Reads only. Nothing is written to an unknown characteristic.
+        // KTMDash: queue the diagnostic reads, do NOT issue them yet.
+        //
+        // The Android reference app reads nothing before the handshake: it goes
+        // discover -> MTU -> subscribe to 0701 -> auth. Issuing reads in that
+        // window is a deviation we introduced, and it is the kind of thing a
+        // dash can object to. They now run only once authenticated.
         for c in service.characteristics ?? [] where c.properties.contains(.read) {
-            if service.uuid == Self.deviceInfoService, Self.deviceInfoFields.contains(c.uuid) {
-                peripheral.readValue(for: c)
-            }
-            if c.uuid == BccuProtocol.baseVin {
-                peripheral.readValue(for: c)
+            if (service.uuid == Self.deviceInfoService && Self.deviceInfoFields.contains(c.uuid))
+                || c.uuid == BccuProtocol.baseVin {
+                pendingDiagnosticReads.append(c)
             }
         }
     }
