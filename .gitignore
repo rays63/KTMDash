@@ -1,5 +1,10 @@
 # Secrets — never commit
 Config/Secrets.xcconfig
+.env
+.env.*
+!.env.example
+*.pem
+*.p12
 
 # Xcode
 build/
