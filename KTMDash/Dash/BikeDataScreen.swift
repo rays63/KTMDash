@@ -36,6 +36,16 @@ struct BikeDataScreen: View {
             .navigationTitle("Bike data")
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(Theme.background, for: .navigationBar)
+            .toolbar {
+                // Export right here: the dash work happens away from a Mac.
+                ToolbarItem(placement: .topBarTrailing) {
+                    if let url = RideLog.allLogs().first {
+                        ShareLink(item: url) {
+                            Image(systemName: "square.and.arrow.up")
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -49,6 +59,25 @@ struct BikeDataScreen: View {
                 if let vin = bike.vin {
                     StatusRow(label: "VIN", value: vin)
                 }
+
+                // Pairing experiments: the handshake has never completed against
+                // a real dash, so both of these need to be changeable at the bike.
+                Toggle("Write without response", isOn: $bike.useWriteWithoutResponse)
+                    .font(.system(size: 15))
+                    .foregroundStyle(Theme.primaryText)
+                    .tint(Theme.accent)
+
+                Text(bike.useWriteWithoutResponse
+                     ? "Auth reply sent as write-without-response."
+                     : "Auth reply sent as write-with-response (the default both reference apps use).")
+                    .font(.system(size: 12))
+                    .foregroundStyle(Theme.secondaryText)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                Button("Forget bike and clear keys") {
+                    bike.forgetBike()
+                }
+                .buttonStyle(SecondaryButtonStyle())
 
                 HStack(spacing: 10) {
                     if bike.isAuthenticated {

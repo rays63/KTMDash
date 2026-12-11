@@ -101,7 +101,6 @@ final class NavigationService: NSObject, ObservableObject {
         destinationTitle = title
         phase = .routing
         resetFeedStats()
-        RideLog.shared.startSession(reason: "navigation_start")
         RideLog.shared.log(.nav, "set_destinations", [
             "title": title,
             "placeID": waypoint.placeID ?? "—",
@@ -144,7 +143,7 @@ final class NavigationService: NSObject, ObservableObject {
         destinationTitle = nil
         turn = .idle()
         RideLog.shared.log(.nav, "guidance_stopped")
-        RideLog.shared.endSession(reason: "user_stopped")
+        RideLog.shared.flush()
     }
 
     /// Applied live so the rider can mute mid-ride without restarting guidance.
@@ -201,7 +200,7 @@ extension NavigationService: GMSNavigatorListener {
         Task { @MainActor in
             self.phase = .arrived
             RideLog.shared.log(.nav, "arrived", ["title": waypoint.title])
-            RideLog.shared.endSession(reason: "arrived")
+            RideLog.shared.flush()
         }
     }
 

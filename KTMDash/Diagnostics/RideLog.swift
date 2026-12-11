@@ -91,6 +91,14 @@ final class RideLog {
 
     // MARK: Writing
 
+    /// Forces buffered bytes out to disk. Cheap, and worth calling whenever the
+    /// app is about to lose the foreground.
+    func flush() {
+        queue.async { [self] in
+            try? handle?.synchronize()
+        }
+    }
+
     func log(_ category: Category, _ event: String, _ detail: [String: String]? = nil) {
         write(category: category, event: event, detail: detail, turn: nil)
     }
@@ -106,6 +114,16 @@ final class RideLog {
     private func write(category: Category, event: String, detail: [String: String]?, turn: TurnUpdate?) {
         let entry = Entry(t: Date(), category: category, event: event,
                           detail: detail, appState: Self.appState.current, turn: turn)
+
+        #if DEBUG
+        // Mirror to stdout so a tethered debug session can watch the BLE
+        // handshake live, instead of waiting for a log export after the fact.
+        // Feed records are skipped: they would drown the console.
+        if category != .feed {
+            let bits = (detail?.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" } ?? []).joined(separator: " ")
+            print("[KTMDash] \(Format.logTime(entry.t)) \(category.rawValue) \(event) \(bits)")
+        }
+        #endif
 
         queue.async { [self] in
             guard let data = try? encoder.encode(entry) else { return }

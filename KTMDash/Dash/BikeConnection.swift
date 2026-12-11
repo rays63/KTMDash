@@ -120,6 +120,14 @@ final class BikeConnection: NSObject, ObservableObject {
 
     // MARK: Session crypto
 
+    /// KTMDash: write mode for GATT writes. The dash advertises both types on
+    /// its writable characteristics; which one it actually honours is unproven.
+    @Published var useWriteWithoutResponse: Bool = UserDefaults.standard.bool(forKey: "useWriteWithoutResponse") {
+        didSet { UserDefaults.standard.set(useWriteWithoutResponse, forKey: "useWriteWithoutResponse") }
+    }
+
+    /// KTMDash: the first auth frame of this connection, to detect nonce repeats.
+    private var firstAuthFrame: [UInt8]?
     private var tempIv: [UInt8]?
     private var tempSecret: [UInt8]?
     private var sessionKeys: [[UInt8]]?
@@ -277,6 +285,7 @@ final class BikeConnection: NSObject, ObservableObject {
         handshakeTimer?.cancel(); handshakeTimer = nil
         greetingTimer?.cancel(); bannerClearTimer?.cancel()
         tempIv = nil; tempSecret = nil; sessionKeys = nil; activeKey = nil
+        firstAuthFrame = nil  // KTMDash
         characteristics.removeAll()
         queue.removeAll(); opInFlight = false
         sentGuidance = nil
@@ -316,7 +325,19 @@ final class BikeConnection: NSObject, ObservableObject {
 
     // MARK: - Handshake
 
+    /// KTMDash: hex helper for the handshake diagnostics.
+    static func hex(_ bytes: [UInt8]) -> String {
+        bytes.map { String(format: "%02x", $0) }.joined(separator: " ")
+    }
+
     private func handleAuth(_ value: [UInt8]) {
+        if firstAuthFrame == nil { firstAuthFrame = value }
+        // KTMDash: raw-frame diagnostics. The handshake is the one step that has
+        // never run against a real dash, and the decrypted command byte alone is
+        // not enough to tell a wrong key from the dash simply re-sending its
+        // nonce. Hex of the frames is the only way to tell those apart.
+        AppLog.log("AuthHex", "rx \(value.count)B \(Self.hex(value))")
+
         guard let iv = tempIv, let secret = tempSecret else {
             // Step 1: bike nonce m1 -> reply with our nonce m2, derive temp IV/secret.
             guard value.count >= 16 else { return }
@@ -326,14 +347,24 @@ final class BikeConnection: NSObject, ObservableObject {
             let t = BccuCrypto.tempIvAndSecret(m1: m1, m2: m2)
             tempIv = t.iv
             tempSecret = t.secret
+            AppLog.log("AuthHex", "m1 \(Self.hex(m1))")
+            AppLog.log("AuthHex", "m2 \(Self.hex(m2))")
             enqueue(.write(BccuProtocol.authReply, m2, coalesce: false))
             return
+        }
+
+        // KTMDash: if the dash is simply repeating its nonce because our reply
+        // never landed, the raw frame will equal the m1 we already saw. Flag that
+        // explicitly rather than reporting it as an unknown command.
+        if let first = firstAuthFrame, first == value {
+            AppLog.log("Auth", "!! Dash re-sent the SAME frame as m1 - our m2 reply was not accepted")
         }
 
         guard let decrypted = try? BccuCrypto.aes(value, key: secret, iv: iv, encrypt: false), decrypted.count >= 3 else {
             AppLog.log("Auth", "!! Could not decrypt control message (\(value.count) bytes)")
             return
         }
+        AppLog.log("AuthHex", "dec \(Self.hex(decrypted))")
         let cmd = decrypted[2]
 
         switch cmd {
@@ -471,8 +502,20 @@ final class BikeConnection: NSObject, ObservableObject {
                 AppLog.log("BLE", "!! Characteristic \(uuid) missing, write skipped")
                 pump(); return
             }
-            opInFlight = true
-            p.writeValue(Data(data), for: c, type: .withResponse)
+            // KTMDash: honour the characteristic's own capability. The auth reply
+            // goes to 0702, which advertises both write types; preferring
+            // without-response matches what the dash appears to expect and, if
+            // the dash never acknowledges, avoids stalling the queue forever.
+            if useWriteWithoutResponse, c.properties.contains(.writeWithoutResponse) {
+                AppLog.log("BLE", "write \(shortCode(uuid)) \(data.count)B (no response)")
+                p.writeValue(Data(data), for: c, type: .withoutResponse)
+                // No completion callback is delivered for this write type.
+                DispatchQueue.main.async { [weak self] in self?.opFinished() }
+            } else {
+                AppLog.log("BLE", "write \(shortCode(uuid)) \(data.count)B (with response)")
+                opInFlight = true
+                p.writeValue(Data(data), for: c, type: .withResponse)
+            }
         case let .subscribe(uuid):
             guard let c = characteristics[uuid] else {
                 AppLog.log("BLE", "!! Characteristic \(uuid) missing, cannot subscribe")
@@ -724,7 +767,14 @@ extension BikeConnection: CBPeripheralDelegate {
     }
 
     func peripheral(_ peripheral: CBPeripheral, didWriteValueFor characteristic: CBCharacteristic, error: Error?) {
-        if let error { AppLog.log("BLE", "!! Write \(characteristic.uuid) failed: \(error.localizedDescription)") }
+        // KTMDash: log success as well as failure. A write that never completes
+        // stalls the one-in-flight queue, and a write that completes but is
+        // ignored by the dash looks identical from the outside without this.
+        if let error {
+            AppLog.log("BLE", "!! Write \(shortCode(characteristic.uuid)) failed: \(error.localizedDescription)")
+        } else {
+            AppLog.log("BLE", "write ok \(shortCode(characteristic.uuid))")
+        }
         opFinished()
     }
 
