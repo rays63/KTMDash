@@ -40,7 +40,7 @@ final class RideLog {
 
     // MARK: State
 
-    private let queue = DispatchQueue(label: "np.com.maharjanraymond.ktmdash.ridelog", qos: .utility)
+    private let queue = DispatchQueue(label: "ray.Ktmdash.np.ridelog", qos: .utility)
     private let encoder: JSONEncoder = {
         let e = JSONEncoder()
         e.dateEncodingStrategy = .iso8601

@@ -2,7 +2,7 @@
 // Secrets.xcconfig is git-ignored and supplies GOOGLE_MAPS_API_KEY + DEVELOPMENT_TEAM.
 #include? "Secrets.xcconfig"
 
-PRODUCT_BUNDLE_IDENTIFIER = np.com.maharjanraymond.ktmdash
+PRODUCT_BUNDLE_IDENTIFIER = ray.Ktmdash.np
 PRODUCT_NAME = KTMDash
 
 // Navigation SDK for iOS 11.4.x requires iOS 17.0+ and Xcode 26.0+.

@@ -47,7 +47,7 @@ SKU has no free tier):
 - Places API (New)
 
 Create an API key and restrict it:
-- **Application restriction:** iOS apps → bundle ID `np.com.maharjanraymond.ktmdash`
+- **Application restriction:** iOS apps → bundle ID `ray.Ktmdash.np`
 - **API restriction:** the three APIs above only
 
 ### 2. Local secrets

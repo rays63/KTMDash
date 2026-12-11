@@ -307,7 +307,7 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				GENERATE_INFOPLIST_FILE = YES;
-				PRODUCT_BUNDLE_IDENTIFIER = np.com.maharjanraymond.ktmdash.tests;
+				PRODUCT_BUNDLE_IDENTIFIER = ray.Ktmdash.np.tests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/KTMDash.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/KTMDash";
 			};
@@ -318,7 +318,7 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				GENERATE_INFOPLIST_FILE = YES;
-				PRODUCT_BUNDLE_IDENTIFIER = np.com.maharjanraymond.ktmdash.tests;
+				PRODUCT_BUNDLE_IDENTIFIER = ray.Ktmdash.np.tests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/KTMDash.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/KTMDash";
 			};
