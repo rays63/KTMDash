@@ -178,6 +178,23 @@ final class BikeConnection: NSObject, ObservableObject {
         central.scanForPeripherals(withServices: nil, options: [CBCentralManagerScanOptionAllowDuplicatesKey: false])
         if peripheral == nil { state = .scanning }
         AppLog.log("BLE", "Scanning for KTM / Husqvarna dashes")
+
+        // KTMDash: a dash that iOS has already connected - for example after
+        // pairing it in Settings - stops advertising, so scanning alone can
+        // never find it. Ask CoreBluetooth for already-connected peripherals
+        // offering the dash's services and list those too.
+        let connected = central.retrieveConnectedPeripherals(
+            withServices: [BccuProtocol.mainService, BccuProtocol.rcmService, BccuProtocol.baseService])
+        for p in connected {
+            let name = p.name ?? "Connected dash"
+            let entry = Discovered(id: p.identifier, name: name, rssi: 0, looksLikeBike: true)
+            if let i = discovered.firstIndex(where: { $0.id == entry.id }) {
+                discovered[i] = entry
+            } else {
+                discovered.append(entry)
+            }
+            AppLog.log("BLE", "already connected to iOS: \(name)")
+        }
     }
 
     func stopScan() {
@@ -536,7 +553,11 @@ final class BikeConnection: NSObject, ObservableObject {
             // goes to 0702, which advertises both write types; preferring
             // without-response matches what the dash appears to expect and, if
             // the dash never acknowledges, avoids stalling the queue forever.
-            if useWriteWithoutResponse, c.properties.contains(.writeWithoutResponse) {
+            // KTMDash: the auth reply always goes with-response, matching the
+            // Android reference app (WRITE_TYPE_DEFAULT) regardless of the
+            // toggle. The toggle stays available for the data-plane writes.
+            let forceWithResponse = (uuid == BccuProtocol.authReply)
+            if !forceWithResponse, useWriteWithoutResponse, c.properties.contains(.writeWithoutResponse) {
                 AppLog.log("BLE", "write \(shortCode(uuid)) \(data.count)B (no response)")
                 p.writeValue(Data(data), for: c, type: .withoutResponse)
                 // No completion callback is delivered for this write type.
@@ -719,6 +740,15 @@ extension BikeConnection: CBCentralManagerDelegate {
     }
 
     func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
+        // KTMDash: clear any session state carried over from a previous link
+        // before touching this one. The upstream code only reset on disconnect,
+        // which is not enough: connecting to a peripheral iOS already holds
+        // open (the retrieveConnectedPeripherals path) produces a didConnect
+        // with no preceding didDisconnect. Stale tempIv/tempSecret then make
+        // the dash's fresh nonce decrypt as if it were an encrypted command,
+        // and the handshake can never start.
+        resetSession()
+
         AppLog.log("BLE", "Connected - discovering services")
         state = .handshaking
         bikeName = peripheral.name ?? bikeName
