@@ -1,0 +1,226 @@
+import SwiftUI
+
+/// The Phase 1 ride screen: debug-first, map reduced to a strip that can be
+/// expanded or switched off entirely.
+///
+/// Turning the map off while guidance continues is the experiment that proves a
+/// visible `GMSMapView` is not required — the ride log records both the toggle
+/// and whether the feed carried on.
+struct RideScreen: View {
+
+    @EnvironmentObject private var env: AppEnvironment
+    @EnvironmentObject private var settings: AppSettings
+
+    @State private var mapExpanded = false
+    @State private var now = Date()
+    @State private var showStopConfirm = false
+
+    /// Drives the "seconds since last feed" readout.
+    private let tick = Timer.publish(every: 0.5, on: .main, in: .common).autoconnect()
+
+    var body: some View {
+        ZStack {
+            Theme.background.ignoresSafeArea()
+
+            VStack(spacing: 0) {
+                ScrollView {
+                    VStack(spacing: Theme.gutter) {
+                        blockers
+
+                        // GMSMapView asserts at init if the Maps SDK was never
+                        // given an API key (+[GMSServices checkServicePreconditions]
+                        // raises, which aborts the app), so the map is only built
+                        // once the bootstrap has succeeded.
+                        if settings.showMap {
+                            if ServicesBootstrap.result.isReady {
+                                NavMapView(session: env.navigation.session)
+                                    .frame(height: mapExpanded ? 380 : 140)
+                                    .clipShape(RoundedRectangle(cornerRadius: Theme.corner))
+                                    .overlay(alignment: .topTrailing) { mapToggle }
+                                    .animation(.easeInOut(duration: 0.2), value: mapExpanded)
+                            } else {
+                                mapPlaceholder
+                            }
+                        }
+
+                        destinationCard
+
+                        DebugPanel(
+                            turn: env.navigation.turn,
+                            phase: env.navigation.phase,
+                            feedCount: env.navigation.feedCount,
+                            secondsSinceFeed: env.navigation.secondsSinceLastFeed(now: now),
+                            longestGapSec: env.navigation.longestGapSec,
+                            gpsAccuracy: env.location.accuracyMeters
+                        )
+                    }
+                    .padding(Theme.gutter)
+                }
+
+                controlBar
+            }
+        }
+        .onReceive(tick) { now = $0 }
+        .onAppear { env.bootstrapPermissions() }
+    }
+
+    // MARK: Blockers
+
+    @ViewBuilder
+    private var blockers: some View {
+        if Secrets.state != .present {
+            ErrorBanner(level: .error,
+                        title: "No API key",
+                        message: "Add your Google Maps Platform key to Config/Secrets.xcconfig and rebuild. Search and routing cannot work without it.")
+        }
+
+        if let explanation = env.location.status.explanation {
+            ErrorBanner(level: env.location.status.isUsable ? .warning : .error,
+                        title: "Location",
+                        message: explanation,
+                        actionTitle: env.location.status == .notDetermined ? "Allow location" : "Open Settings",
+                        action: {
+                            if env.location.status == .notDetermined {
+                                env.location.request()
+                            } else {
+                                openSettings()
+                            }
+                        })
+        }
+
+        if let explanation = env.terms.explanation, Secrets.state == .present {
+            ErrorBanner(level: .warning,
+                        title: "Google terms",
+                        message: explanation,
+                        actionTitle: "Review terms",
+                        action: { env.terms.presentIfNeeded() })
+        }
+
+        if case .failed(let failure) = env.navigation.phase {
+            ErrorBanner(level: .error,
+                        title: failure.title,
+                        message: failure.message,
+                        actionTitle: failure.isRetryable ? "Try again" : nil,
+                        action: failure.isRetryable ? start : nil)
+        }
+
+        if case .arrived = env.navigation.phase {
+            ErrorBanner(level: .info,
+                        title: "Arrived",
+                        message: "You have reached \(env.navigation.destinationTitle ?? "your destination").")
+        }
+    }
+
+    // MARK: Pieces
+
+    /// Stand-in while the Maps SDK has no key, so the layout still reads correctly.
+    private var mapPlaceholder: some View {
+        ZStack {
+            Theme.surface
+            VStack(spacing: 6) {
+                Image(systemName: "map")
+                    .font(.system(size: 22))
+                    .foregroundStyle(Theme.secondaryText)
+                Text("Map unavailable without an API key")
+                    .font(.system(size: 13))
+                    .foregroundStyle(Theme.secondaryText)
+            }
+        }
+        .frame(height: 140)
+        .clipShape(RoundedRectangle(cornerRadius: Theme.corner))
+    }
+
+    private var mapToggle: some View {
+        Button {
+            mapExpanded.toggle()
+        } label: {
+            Image(systemName: mapExpanded ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
+                .font(.system(size: 15, weight: .bold))
+                .foregroundStyle(.white)
+                .frame(width: 44, height: 44)
+                .background(.black.opacity(0.55))
+                .clipShape(Circle())
+        }
+        .padding(8)
+    }
+
+    private var destinationCard: some View {
+        Panel("Destination") {
+            if let destination = env.selectedDestination {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(destination.label)
+                        .font(.system(size: 20, weight: .bold))
+                        .foregroundStyle(Theme.primaryText)
+                    Text(destination.source == .placeID
+                         ? "Place ID \(destination.placeID ?? "—")"
+                         : String(format: "%.5f, %.5f", destination.latitude ?? 0, destination.longitude ?? 0))
+                        .font(Theme.readout(12))
+                        .foregroundStyle(Theme.secondaryText)
+                }
+            } else {
+                Text("No destination chosen. Use the Search tab.")
+                    .font(.system(size: 15))
+                    .foregroundStyle(Theme.secondaryText)
+            }
+        }
+    }
+
+    private var controlBar: some View {
+        HStack(spacing: 10) {
+            if env.navigation.isGuiding {
+                Button("STOP") { showStopConfirm = true }
+                    .buttonStyle(PrimaryButtonStyle(tint: Theme.danger))
+            } else {
+                Button("START") { start() }
+                    .buttonStyle(PrimaryButtonStyle())
+                    .disabled(!canStart)
+                    .opacity(canStart ? 1 : 0.4)
+            }
+
+            Button {
+                settings.showMap.toggle()
+                RideLog.shared.log(.app, "map_toggled", ["visible": String(settings.showMap)])
+            } label: {
+                Image(systemName: settings.showMap ? "map.fill" : "map")
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(Theme.primaryText)
+                    .frame(width: Theme.primaryButtonHeight, height: Theme.primaryButtonHeight)
+                    .background(Theme.surfaceRaised)
+                    .clipShape(RoundedRectangle(cornerRadius: Theme.corner))
+            }
+        }
+        .padding(Theme.gutter)
+        .background(Theme.surface.ignoresSafeArea(edges: .bottom))
+        .confirmationDialog("Stop navigation?", isPresented: $showStopConfirm, titleVisibility: .visible) {
+            Button("Stop navigation", role: .destructive) { env.navigation.stop() }
+            Button("Keep going", role: .cancel) {}
+        }
+    }
+
+    // MARK: Actions
+
+    private var canStart: Bool {
+        env.selectedDestination != nil
+        && Secrets.state == .present
+        && env.location.status.isUsable
+    }
+
+    private func start() {
+        guard let destination = env.selectedDestination else { return }
+
+        // The session is nil until the terms are accepted, so gate on them first.
+        env.terms.presentIfNeeded { accepted in
+            guard accepted else { return }
+            guard let waypoint = destination.waypoint() else {
+                RideLog.shared.logError("waypoint_nil", "could not build waypoint for \(destination.label)")
+                return
+            }
+            env.navigation.start(to: waypoint, title: destination.label)
+        }
+    }
+
+    private func openSettings() {
+        guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
+        UIApplication.shared.open(url)
+    }
+}

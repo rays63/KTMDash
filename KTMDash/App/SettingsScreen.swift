@@ -1,0 +1,142 @@
+import GoogleNavigation
+import SwiftUI
+
+struct SettingsScreen: View {
+
+    @EnvironmentObject private var env: AppEnvironment
+    @EnvironmentObject private var settings: AppSettings
+    @State private var showLicences = false
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                Theme.background.ignoresSafeArea()
+
+                ScrollView {
+                    VStack(spacing: Theme.gutter) {
+                        Panel("Riding") {
+                            VStack(spacing: 4) {
+                                Toggle("Voice guidance", isOn: $settings.voiceGuidance)
+                                    .onChange(of: settings.voiceGuidance) { _, _ in
+                                        env.navigation.applyVoiceSetting()
+                                    }
+                                Divider().overlay(Theme.separator)
+                                Toggle("Left-hand traffic", isOn: $settings.leftHandTraffic)
+                                Text("Nepal drives on the left. Phase 2 uses this to pick the correct roundabout icon for the dash.")
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(Theme.secondaryText)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                Divider().overlay(Theme.separator)
+                                Picker("Units", selection: $settings.units) {
+                                    ForEach(AppSettings.Units.allCases) { unit in
+                                        Text(unit.label).tag(unit)
+                                    }
+                                }
+                                .pickerStyle(.segmented)
+                            }
+                            .tint(Theme.accent)
+                            .foregroundStyle(Theme.primaryText)
+                        }
+
+                        Panel("Status") {
+                            VStack(spacing: 8) {
+                                StatusRow(label: "API key", value: Secrets.redactedStatus,
+                                          state: Secrets.state == .present ? .ok : .warn)
+                                StatusRow(label: "SDK init",
+                                          value: ServicesBootstrap.result.isReady ? "ready" : "not ready",
+                                          state: ServicesBootstrap.result.isReady ? .ok : .bad)
+                                StatusRow(label: "Google terms",
+                                          value: env.terms.state == .accepted ? "accepted" : "not accepted",
+                                          state: env.terms.state == .accepted ? .ok : .warn)
+                                StatusRow(label: "Location",
+                                          value: String(describing: env.location.status),
+                                          state: env.location.status == .always ? .ok : .warn)
+                                StatusRow(label: "Nav SDK",
+                                          value: ServicesBootstrap.result.isReady ? ServicesBootstrap.navSDKVersion : "—")
+                            }
+                        }
+
+                        if env.terms.state != .accepted {
+                            Button("Review Google terms") { env.terms.presentIfNeeded() }
+                                .buttonStyle(SecondaryButtonStyle())
+                        }
+
+                        Button("Open-source licences") { showLicences = true }
+                            .buttonStyle(SecondaryButtonStyle())
+
+                        Text("KTMDash is a personal build. Not affiliated with KTM.\nDo not connect the KTM Connect app to the bike at the same time.")
+                            .font(.system(size: 12))
+                            .foregroundStyle(Theme.secondaryText)
+                            .multilineTextAlignment(.center)
+                            .padding(.top, 4)
+                    }
+                    .padding(Theme.gutter)
+                }
+            }
+            .navigationTitle("Settings")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(Theme.background, for: .navigationBar)
+            .sheet(isPresented: $showLicences) { LicenceSheet() }
+        }
+    }
+}
+
+/// The Navigation SDK's terms require open-source licence text to be reachable
+/// from inside the app.
+struct LicenceSheet: View {
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                Text(ServicesBootstrap.result.isReady
+                     ? ServicesBootstrap.openSourceLicenseInfo
+                     : "Licence information is available once the SDK has been initialised with an API key.")
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundStyle(Theme.secondaryText)
+                    .textSelection(.enabled)
+                    .padding()
+            }
+            .background(Theme.background)
+            .navigationTitle("Licences")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Done") { dismiss() }
+                }
+            }
+        }
+    }
+}
+
+/// A label/value line used by the status panels.
+struct StatusRow: View {
+    enum State { case neutral, ok, warn, bad }
+
+    let label: String
+    let value: String
+    var state: State = .neutral
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(label)
+                .font(Theme.label())
+                .foregroundStyle(Theme.secondaryText)
+            Spacer(minLength: 12)
+            Text(value)
+                .font(Theme.readout(15))
+                .foregroundStyle(colour)
+                .multilineTextAlignment(.trailing)
+        }
+        .frame(minHeight: 28)
+    }
+
+    private var colour: Color {
+        switch state {
+        case .neutral: return Theme.primaryText
+        case .ok:      return Theme.ok
+        case .warn:    return Theme.warn
+        case .bad:     return Theme.danger
+        }
+    }
+}
