@@ -1,0 +1,23 @@
+# Secrets — never commit
+Config/Secrets.xcconfig
+
+# Xcode
+build/
+DerivedData/
+*.xcuserstate
+xcuserdata/
+*.xcscmblueprint
+*.xccheckout
+*.moved-aside
+*.hmap
+*.ipa
+*.dSYM.zip
+*.dSYM
+
+# SPM
+.swiftpm/
+.build/
+Packages/
+
+# macOS
+.DS_Store

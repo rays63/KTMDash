@@ -1,0 +1,23 @@
+// Shared build settings for KTMDash.
+// Secrets.xcconfig is git-ignored and supplies GOOGLE_MAPS_API_KEY + DEVELOPMENT_TEAM.
+#include? "Secrets.xcconfig"
+
+PRODUCT_BUNDLE_IDENTIFIER = np.com.maharjanraymond.ktmdash
+PRODUCT_NAME = KTMDash
+
+// Navigation SDK for iOS 11.4.x requires iOS 17.0+ and Xcode 26.0+.
+// https://developers.google.com/maps/documentation/navigation/ios-sdk/config
+IPHONEOS_DEPLOYMENT_TARGET = 17.0
+TARGETED_DEVICE_FAMILY = 1
+SWIFT_VERSION = 5.0
+
+// Portrait only: the dash is the landscape display, the phone stays in a pocket.
+INFOPLIST_FILE = Config/Info.plist
+
+// The Google SDKs ship Objective-C categories; -ObjC is required.
+// https://developers.google.com/maps/documentation/navigation/ios-sdk/xcode-setup
+OTHER_LDFLAGS = $(inherited) -ObjC
+
+CODE_SIGN_STYLE = Automatic
+ENABLE_USER_SCRIPT_SANDBOXING = YES
+SWIFT_EMIT_LOC_STRINGS = YES

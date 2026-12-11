@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Injected from Config/Secrets.xcconfig at build time. Never committed, never logged. -->
+	<key>GoogleMapsAPIKey</key>
+	<string>$(GOOGLE_MAPS_API_KEY)</string>
+
+	<!--
+	  Background Modes. The Navigation SDK's Xcode setup requires both
+	  "Location updates" and "Audio, AirPlay, and Picture in Picture".
+	  https://developers.google.com/maps/documentation/navigation/ios-sdk/xcode-setup
+
+	  Apple: setting CLLocationManager.allowsBackgroundLocationUpdates = true while
+	  the "location" value is absent here "is a fatal error that terminates the app".
+	  https://developer.apple.com/documentation/corelocation/cllocationmanager/allowsbackgroundlocationupdates
+	-->
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>location</string>
+		<string>audio</string>
+	</array>
+
+	<!-- Required by the Navigation SDK setup docs (step 11). -->
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>KTMDash needs your location to work out which turn is next and show it on your bike's dash.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>KTMDash needs "Always" so turn-by-turn guidance keeps running while your phone is locked in your pocket.</string>
+
+	<!--
+	  Pre-announced in the Navigation SDK 11.0.0 release notes: the SDK will require
+	  this key for CMAltimeter features in a future major release. Added now.
+	-->
+	<key>NSMotionUsageDescription</key>
+	<string>KTMDash uses motion data to improve position accuracy while navigating.</string>
+
+	<key>UILaunchScreen</key>
+	<dict>
+		<key>UIColorName</key>
+		<string></string>
+	</dict>
+
+	<!-- Portrait only: the dash is the landscape display; the phone stays pocketed. -->
+	<key>UISupportedInterfaceOrientations</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+	</array>
+
+	<!-- Dark theme by default (safety rule 8). -->
+	<key>UIUserInterfaceStyle</key>
+	<string>Dark</string>
+</dict>
+</plist>
