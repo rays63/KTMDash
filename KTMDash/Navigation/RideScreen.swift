@@ -54,6 +54,8 @@ struct RideScreen: View {
                             }
                         }
 
+                        providerChip
+
                         destinationCard
 
                         DebugPanel(
@@ -79,10 +81,10 @@ struct RideScreen: View {
 
     @ViewBuilder
     private var blockers: some View {
-        if Secrets.state != .present {
+        if Secrets.state != .present, settings.provider == .google {
             ErrorBanner(level: .error,
                         title: "No API key",
-                        message: "Add your Google Maps Platform key to Config/Secrets.xcconfig and rebuild. Search and routing cannot work without it.")
+                        message: "Google routing needs a Maps Platform key in Config/Secrets.xcconfig. Switch to OpenStreetMap in Settings to ride without one.")
         }
 
         if let explanation = env.location.status.explanation {
@@ -99,7 +101,8 @@ struct RideScreen: View {
                         })
         }
 
-        if let explanation = env.terms.explanation, Secrets.state == .present {
+        if let explanation = env.terms.explanation, Secrets.state == .present,
+           settings.provider == .google {
             ErrorBanner(level: .warning,
                         title: "Google terms",
                         message: explanation,
@@ -123,6 +126,24 @@ struct RideScreen: View {
     }
 
     // MARK: Pieces
+
+    private var providerChip: some View {
+        HStack(spacing: 8) {
+            Image(systemName: settings.provider == .osm ? "globe.europe.africa.fill" : "g.circle.fill")
+                .foregroundStyle(Theme.accent)
+            Text(settings.provider.label.uppercased())
+                .font(Theme.label(12))
+                .foregroundStyle(Theme.primaryText)
+            Text(settings.showMap ? "map on" : "map off")
+                .font(Theme.label(11))
+                .foregroundStyle(Theme.secondaryText)
+            Spacer()
+        }
+        .padding(.horizontal, 12)
+        .frame(height: 34)
+        .background(Theme.surface)
+        .clipShape(Capsule())
+    }
 
     /// Stand-in while the Maps SDK has no key, so the layout still reads correctly.
     private var mapPlaceholder: some View {

@@ -98,6 +98,11 @@ final class OSMGuidanceEngine: ObservableObject {
                 self.stepIndex = 0
                 self.offRouteFixes = 0
                 self.phase = .guiding
+                // Publish the first turn straight away. Waiting for the next GPS
+                // fix left the screen showing a drawn route with an empty turn
+                // panel and a misleading "STOPPED" badge, which is exactly the
+                // moment the rider is looking at it.
+                self.publish(stepIndex: 0, from: origin, at: Date(), route: r)
                 RideLog.shared.log(.nav, isReroute ? "osrm_rerouted" : "osrm_route_ok", [
                     "steps": String(r.steps.count),
                     "km": String(format: "%.2f", r.distanceMeters / 1000),

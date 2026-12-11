@@ -75,7 +75,10 @@ struct DebugPanel: View {
         case .routing: return "ROUTING"
         case .arrived: return "ARRIVED"
         case .failed:  return "FAILED"
-        case .guiding: return turn.state.label
+        case .guiding:
+            // While guiding, a turn that still says "stopped" means no update
+            // has landed yet; say so rather than claiming the ride has ended.
+            return turn.state == .stopped ? "GUIDING" : turn.state.label
         }
     }
 
@@ -87,6 +90,12 @@ struct DebugPanel: View {
         case .failed:  return Theme.danger
         case .guiding: return turn.state == .rerouting ? Theme.warn : Theme.ok
         }
+    }
+
+    /// Visible when guiding but no feed update has arrived yet.
+    private var awaitingFirstFix: Bool {
+        if case .guiding = phase { return turn.state == .stopped }
+        return false
     }
 
     /// Red once the feed has been silent long enough to matter on a bike.
