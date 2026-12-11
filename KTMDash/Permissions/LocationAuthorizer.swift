@@ -44,6 +44,10 @@ final class LocationAuthorizer: NSObject, ObservableObject {
     /// True when location services are switched off device-wide.
     @Published private(set) var servicesDisabled = false
 
+    /// Each accepted fix. The OSM guidance engine runs off this; the Google
+    /// path has its own road-snapped provider inside the SDK.
+    var onLocation: ((CLLocation) -> Void)?
+
     private let manager = CLLocationManager()
 
     override init() {
@@ -114,6 +118,7 @@ extension LocationAuthorizer: CLLocationManagerDelegate {
         Task { @MainActor in
             accuracyMeters = last.horizontalAccuracy >= 0 ? last.horizontalAccuracy : nil
             lastFix = last.timestamp
+            onLocation?(last)
         }
     }
 

@@ -105,6 +105,40 @@ with no `project.pbxproj` edit needed.
 | `UIBackgroundModes: bluetooth-central` | The dash link must survive a pocketed phone |
 | `NSBluetoothAlwaysUsageDescription` | Connecting to the dash |
 
+## Navigation providers
+
+KTMDash can run either stack; switch in **Settings → Navigation provider**.
+They are kept strictly separate, because Google's terms require Google content
+to be shown only with Google maps.
+
+| | Google | OpenStreetMap |
+|---|---|---|
+| Search | Places Autocomplete (New), type-ahead | Nominatim, **submit only** |
+| Routing | Navigation SDK | OSRM demo server |
+| Guidance & re-routing | Google, in the SDK | Computed on the phone |
+| Map | GMSMapView | MapKit + OSM raster tiles |
+| API key | Required, billed | None |
+
+**Why OSM search has no type-ahead.** The Nominatim usage policy lists, under
+uses that are "strictly forbidden and will get you banned": *"Auto-complete
+search — This is not yet supported by Nominatim and you must not implement such
+a service on the client side using the API."* So OSM search runs on submit.
+The client also holds to the policy's one-request-per-second limit, sets a
+distinct User-Agent, and caches repeated queries.
+https://operations.osmfoundation.org/policies/nominatim/
+
+**Why guidance is ours in OSM mode.** OSRM is stateless: it returns one static
+route and offers no session, guidance or re-routing. `OSMGuidanceEngine` does
+the live work — snapping to the route, advancing steps, detecting that the
+rider has left the route, and re-requesting. It emits the same `TurnUpdate` the
+Google path does, so the debug panel, ride log and the Phase 2 dash bridge are
+provider-agnostic.
+
+**Tiles.** Only the current viewport is fetched; there is no prefetch and no
+offline mode, both of which the OSM tile policy forbids. "© OpenStreetMap
+contributors" is shown on the map and never hidden.
+https://operations.osmfoundation.org/policies/tiles/
+
 ## Known limitations
 
 - **Nepal coverage is unverified.** No Google doc states that the Navigation SDK
@@ -114,6 +148,11 @@ with no `project.pbxproj` edit needed.
   *location updates* and background *notifications*, but never states that the
   `didUpdateNavInfo` feed keeps its cadence with the screen locked. The Phase 1
   ride log is designed to answer this empirically.
+- **OSRM has no motorcycle profile.** The demo server offers car, foot and
+  bike; KTMDash uses the car profile, same as the Google side uses driving.
+- **The OSRM demo server offers no uptime guarantee** and asks for
+  "reasonable, non-commercial use". Fine for one rider, but it can be slow or
+  unavailable.
 - **Two-wheeler routing mode is not used** — it does not cover Nepal. KTMDash
   uses `GMSNavigationTravelMode.driving`.
 - **Places session tokens will not close.** The design passes a Place ID straight

@@ -13,8 +13,16 @@ struct RouteFailure: Equatable {
     /// True when retrying the same request might work.
     let isRetryable: Bool
 
-    init(status: GMSRouteStatus) {
+    /// `overrideMessage` lets the OpenStreetMap stack reuse this banner with
+    /// its own wording, rather than duplicating the error UI.
+    init(status: GMSRouteStatus, overrideMessage: String? = nil) {
         self.status = status
+        if let overrideMessage {
+            self.title = "Routing failed"
+            self.message = overrideMessage
+            self.isRetryable = true
+            return
+        }
         switch status {
         case .OK:
             title = "Route found"

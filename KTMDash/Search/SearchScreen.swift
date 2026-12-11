@@ -7,7 +7,9 @@ import SwiftUI
 struct SearchScreen: View {
 
     @EnvironmentObject private var env: AppEnvironment
+    @EnvironmentObject private var settings: AppSettings
     @StateObject private var places = PlacesService()
+    @StateObject private var nominatim = NominatimClient()
     @StateObject private var recents = RecentDestinations()
 
     @State private var query = ""
@@ -26,10 +28,10 @@ struct SearchScreen: View {
                     VStack(spacing: Theme.gutter) {
                         searchField
 
-                        if Secrets.state != .present {
+                        if Secrets.state != .present, settings.provider == .google {
                             ErrorBanner(level: .error,
                                         title: "No API key",
-                                        message: "Search needs a Google Maps Platform key in Config/Secrets.xcconfig.")
+                                        message: "Google search needs a Maps Platform key in Config/Secrets.xcconfig. Switch to OpenStreetMap in Settings to search without one.")
                         }
 
                         results
@@ -62,7 +64,16 @@ struct SearchScreen: View {
                 .autocorrectionDisabled()
                 .submitLabel(.search)
                 .focused($queryFocused)
+                .onSubmit { submitOSMSearch() }
                 .onChange(of: query) { _, new in
+                    // Nominatim's usage policy forbids type-ahead: "Auto-complete
+                    // search ... you must not implement such a service on the
+                    // client side using the API." So in OSM mode nothing happens
+                    // until the rider submits.
+                    guard settings.provider == .google else {
+                        if new.isEmpty { nominatim.reset() }
+                        return
+                    }
                     if new.isEmpty {
                         places.endSession()
                     } else {
@@ -73,6 +84,7 @@ struct SearchScreen: View {
                 Button {
                     query = ""
                     places.endSession()
+                    nominatim.reset()
                 } label: {
                     Image(systemName: "xmark.circle.fill")
                         .foregroundStyle(Theme.secondaryText)
@@ -90,6 +102,69 @@ struct SearchScreen: View {
 
     @ViewBuilder
     private var results: some View {
+        if settings.provider == .osm {
+            osmResults
+        } else {
+            googleResults
+        }
+    }
+
+    /// OSM mode: an explicit Search button, because type-ahead is forbidden.
+    @ViewBuilder
+    private var osmResults: some View {
+        if !query.isEmpty {
+            Button("Search OpenStreetMap") { submitOSMSearch() }
+                .buttonStyle(SecondaryButtonStyle())
+        }
+
+        switch nominatim.state {
+        case .idle:
+            EmptyView()
+        case .searching:
+            HStack(spacing: 10) {
+                ProgressView().tint(Theme.accent)
+                Text("Searching…").font(.system(size: 15)).foregroundStyle(Theme.secondaryText)
+                Spacer()
+            }
+            .padding(Theme.gutter)
+        case .empty:
+            ErrorBanner(level: .warning, title: "Nothing found",
+                        message: "No OpenStreetMap place matched \"\(query)\" in Nepal. Try a different name, or paste a link or lat,lng below.")
+        case .failed(let message):
+            ErrorBanner(level: .error, title: "Search failed", message: message)
+        case .results(let places):
+            VStack(spacing: 8) {
+                ForEach(places) { place in
+                    Button { chooseOSM(place) } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: "mappin.circle.fill")
+                                .font(.system(size: 20))
+                                .foregroundStyle(Theme.accent)
+                            Text(place.displayName)
+                                .font(.system(size: 15, weight: .medium))
+                                .foregroundStyle(Theme.primaryText)
+                                .multilineTextAlignment(.leading)
+                                .lineLimit(3)
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.horizontal, Theme.gutter)
+                        .frame(minHeight: 64)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Theme.surface)
+                        .clipShape(RoundedRectangle(cornerRadius: Theme.corner))
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+                Text("Search results © OpenStreetMap contributors (ODbL)")
+                    .font(.system(size: 10))
+                    .foregroundStyle(Theme.secondaryText)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var googleResults: some View {
         switch places.state {
         case .idle:
             EmptyView()
@@ -201,6 +276,25 @@ struct SearchScreen: View {
     }
 
     // MARK: Actions
+
+    private func submitOSMSearch() {
+        guard settings.provider == .osm else { return }
+        queryFocused = false
+        nominatim.search(query, near: env.location.currentCoordinate)
+    }
+
+    /// Stores the rider-facing label plus coordinates. OSM data is ODbL, and
+    /// keeping the display name locally for a personal app is within that.
+    private func chooseOSM(_ place: NominatimClient.Place) {
+        let label = place.displayName.split(separator: ",").first.map(String.init)
+            ?? place.displayName
+        let destination = Destination.point(place.coordinate, label: label)
+        recents.add(destination)
+        env.choose(destination)
+        nominatim.reset()
+        query = ""
+        queryFocused = false
+    }
 
     private func choose(_ suggestion: PlacesService.Suggestion) {
         // The label is the rider-facing name; Google's secondary text is not stored.

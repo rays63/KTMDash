@@ -31,7 +31,18 @@ struct RideScreen: View {
                         // given an API key (+[GMSServices checkServicePreconditions]
                         // raises, which aborts the app), so the map is only built
                         // once the bootstrap has succeeded.
-                        if settings.showMap {
+                        if settings.showMap, settings.provider == .osm {
+                            ZStack(alignment: .bottomTrailing) {
+                                OSMMapView(route: env.osm.route, followsUser: true)
+                                // Required by the OSM tile policy: visible,
+                                // never hidden behind other UI.
+                                OSMAttribution()
+                            }
+                            .frame(height: mapExpanded ? 380 : 140)
+                            .clipShape(RoundedRectangle(cornerRadius: Theme.corner))
+                            .overlay(alignment: .topTrailing) { mapToggle }
+                            .animation(.easeInOut(duration: 0.2), value: mapExpanded)
+                        } else if settings.showMap {
                             if ServicesBootstrap.result.isReady {
                                 NavMapView(session: env.navigation.session)
                                     .frame(height: mapExpanded ? 380 : 140)
@@ -46,11 +57,11 @@ struct RideScreen: View {
                         destinationCard
 
                         DebugPanel(
-                            turn: env.navigation.turn,
-                            phase: env.navigation.phase,
-                            feedCount: env.navigation.feedCount,
-                            secondsSinceFeed: env.navigation.secondsSinceLastFeed(now: now),
-                            longestGapSec: env.navigation.longestGapSec,
+                            turn: env.activeTurn,
+                            phase: displayPhase,
+                            feedCount: env.feedCount,
+                            secondsSinceFeed: env.secondsSinceLastFeed(now: now),
+                            longestGapSec: env.longestGapSec,
                             gpsAccuracy: env.location.accuracyMeters
                         )
                     }
@@ -167,7 +178,7 @@ struct RideScreen: View {
 
     private var controlBar: some View {
         HStack(spacing: 10) {
-            if env.navigation.isGuiding {
+            if env.isGuiding {
                 Button("STOP") { showStopConfirm = true }
                     .buttonStyle(PrimaryButtonStyle(tint: Theme.danger))
             } else {
@@ -192,7 +203,7 @@ struct RideScreen: View {
         .padding(Theme.gutter)
         .background(Theme.surface.ignoresSafeArea(edges: .bottom))
         .confirmationDialog("Stop navigation?", isPresented: $showStopConfirm, titleVisibility: .visible) {
-            Button("Stop navigation", role: .destructive) { env.navigation.stop() }
+            Button("Stop navigation", role: .destructive) { env.stopNavigation() }
             Button("Keep going", role: .cancel) {}
         }
     }
@@ -200,13 +211,39 @@ struct RideScreen: View {
     // MARK: Actions
 
     private var canStart: Bool {
-        env.selectedDestination != nil
-        && Secrets.state == .present
-        && env.location.status.isUsable
+        guard env.selectedDestination != nil, env.location.status.isUsable else { return false }
+        // The OSM stack needs no API key at all.
+        return settings.provider == .osm || Secrets.state == .present
+    }
+
+    /// The Google and OSM engines have separate phase enums; map OSM's onto the
+    /// one the debug panel renders.
+    private var displayPhase: NavigationService.Phase {
+        guard settings.provider == .osm else { return env.navigation.phase }
+        switch env.osm.phase {
+        case .idle:              return .idle
+        case .routing:           return .routing
+        case .guiding, .rerouting: return .guiding
+        case .arrived:           return .arrived
+        case .failed(let m):     return .failed(RouteFailure(status: .noRouteFound, overrideMessage: m))
+        }
     }
 
     private func start() {
         guard let destination = env.selectedDestination else { return }
+
+        if settings.provider == .osm {
+            guard let coordinate = destination.coordinate else {
+                RideLog.shared.logError("osm_no_coordinate",
+                                        "OSM routing needs coordinates; \(destination.label) has only a Place ID")
+                return
+            }
+            RideLog.shared.startSession(reason: "osm_navigation_start")
+            env.osm.start(to: coordinate,
+                          label: destination.label,
+                          from: env.location.currentCoordinate)
+            return
+        }
 
         // The session is nil until the terms are accepted, so gate on them first.
         env.requestAllPermissions { accepted in

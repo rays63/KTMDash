@@ -1,3 +1,4 @@
+import CoreLocation
 import Foundation
 import SwiftUI
 
@@ -11,6 +12,8 @@ final class AppEnvironment: ObservableObject {
     let notifications: NotificationAuthorizer
     let terms: TermsGate
     let navigation: NavigationService
+    /// OpenStreetMap stack: Nominatim search, OSRM routing, guidance on-phone.
+    let osm: OSMGuidanceEngine
     /// Phase 2: read-only dash diagnostics. Vendored from KTMNav.
     let bike = BikeConnection()
 
@@ -29,6 +32,11 @@ final class AppEnvironment: ObservableObject {
         self.notifications = NotificationAuthorizer()
         self.terms = TermsGate()
         self.navigation = NavigationService(settings: settings)
+        self.osm = OSMGuidanceEngine(settings: settings)
+        self.location.onLocation = { [weak self] fix in
+            guard let self, self.settings.provider == .osm else { return }
+            self.osm.update(location: fix)
+        }
     }
 
     /// Called once on first appearance.
@@ -57,6 +65,35 @@ final class AppEnvironment: ObservableObject {
             }
             completion(true)
         }
+    }
+
+    // MARK: Provider-neutral view of whichever stack is active
+
+    var isGuiding: Bool {
+        settings.provider == .osm ? osm.isGuiding : navigation.isGuiding
+    }
+
+    var activeTurn: TurnUpdate {
+        settings.provider == .osm ? osm.turn : navigation.turn
+    }
+
+    var feedCount: Int {
+        settings.provider == .osm ? osm.feedCount : navigation.feedCount
+    }
+
+    var longestGapSec: Double {
+        settings.provider == .osm ? osm.longestGapSec : navigation.longestGapSec
+    }
+
+    func secondsSinceLastFeed(now: Date = .now) -> Double? {
+        settings.provider == .osm
+            ? osm.secondsSinceLastFeed(now: now)
+            : navigation.secondsSinceLastFeed(now: now)
+    }
+
+    /// Stops whichever stack is running.
+    func stopNavigation() {
+        settings.provider == .osm ? osm.stop() : navigation.stop()
     }
 
     func choose(_ destination: Destination) {

@@ -14,6 +14,29 @@ struct SettingsScreen: View {
 
                 ScrollView {
                     VStack(spacing: Theme.gutter) {
+                        Panel("Navigation provider") {
+                            VStack(alignment: .leading, spacing: 10) {
+                                Picker("Provider", selection: $settings.provider) {
+                                    ForEach(AppSettings.Provider.allCases) { p in
+                                        Text(p.label).tag(p)
+                                    }
+                                }
+                                .pickerStyle(.segmented)
+
+                                Text(settings.provider.detail)
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(Theme.secondaryText)
+                                    .fixedSize(horizontal: false, vertical: true)
+
+                                if settings.provider == .osm {
+                                    Text("Nominatim forbids type-ahead search, so OSM search runs when you submit. Map data © OpenStreetMap contributors, ODbL.")
+                                        .font(.system(size: 11))
+                                        .foregroundStyle(Theme.secondaryText)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+                            }
+                        }
+
                         Panel("Riding") {
                             VStack(spacing: 4) {
                                 Toggle("Voice guidance", isOn: $settings.voiceGuidance)

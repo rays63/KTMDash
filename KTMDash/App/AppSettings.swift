@@ -13,6 +13,27 @@ final class AppSettings: ObservableObject {
         var label: String { self == .metric ? "Kilometres" : "Miles" }
     }
 
+    /// Which navigation stack to use.
+    ///
+    /// They are kept strictly separate: Google's terms require that Google
+    /// content is only shown with Google maps, so a Place ID from the Places
+    /// SDK is never routed or drawn by the OSM stack, and vice versa.
+    enum Provider: String, CaseIterable, Identifiable {
+        case google, osm
+        var id: String { rawValue }
+        var label: String { self == .google ? "Google" : "OpenStreetMap" }
+        var detail: String {
+            switch self {
+            case .google:
+                return "Google Navigation SDK. Live re-routing and the turn feed come from Google. Needs an API key and billing."
+            case .osm:
+                return "Nominatim search and OSRM routing. Free, no key. Guidance is computed on the phone, so re-routing is ours, not Google's."
+            }
+        }
+    }
+
+    @AppStorage("provider") var provider: Provider = .osm
+
     @AppStorage("units") var units: Units = .metric
 
     /// Nepal drives on the left. Used by the Phase 2 roundabout icon mapping.
