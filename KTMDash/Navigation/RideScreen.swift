@@ -56,6 +56,21 @@ struct RideScreen: View {
 
                         providerChip
 
+                        #if DEBUG
+                        // Simulator only: start a known Kathmandu route without
+                        // typing, so a replayed GPS track can be used to check
+                        // that guidance actually advances.
+                        if env.selectedDestination == nil, settings.provider == .osm {
+                            Button("Test ride: Thamel → Maharajgunj") {
+                                let destination = Destination.point(
+                                    .init(latitude: 27.7372, longitude: 85.3300),
+                                    label: "Maharajgunj (test)")
+                                env.choose(destination)
+                            }
+                            .buttonStyle(SecondaryButtonStyle())
+                        }
+                        #endif
+
                         destinationCard
 
                         DebugPanel(
@@ -74,7 +89,12 @@ struct RideScreen: View {
             }
         }
         .onReceive(tick) { now = $0 }
-        .onAppear { env.bootstrapPermissions() }
+        .onAppear {
+            env.bootstrapPermissions()
+            #if DEBUG
+            maybeStartAutomatedTestRide()
+            #endif
+        }
     }
 
     // MARK: Blockers
@@ -126,6 +146,25 @@ struct RideScreen: View {
     }
 
     // MARK: Pieces
+
+    #if DEBUG
+    /// Simulator harness: `simctl launch ... -KTMDashAutoTestRide YES` sets the
+    /// preset destination and starts guidance, so a replayed GPS track can be
+    /// driven end to end without anyone tapping the screen.
+    private func maybeStartAutomatedTestRide() {
+        guard UserDefaults.standard.bool(forKey: "KTMDashAutoTestRide"),
+              env.selectedDestination == nil else { return }
+        let destination = Destination.point(.init(latitude: 27.7372, longitude: 85.3300),
+                                            label: "Maharajgunj (test)")
+        env.selectedDestination = destination
+        // Give CoreLocation a moment to produce a first fix; routing needs one.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+            guard !env.isGuiding else { return }
+            RideLog.shared.log(.app, "auto_test_ride_start")
+            start()
+        }
+    }
+    #endif
 
     private var providerChip: some View {
         HStack(spacing: 8) {
@@ -259,7 +298,9 @@ struct RideScreen: View {
                                         "OSM routing needs coordinates; \(destination.label) has only a Place ID")
                 return
             }
-            RideLog.shared.startSession(reason: "osm_navigation_start")
+            // One log file per app launch: starting a new session here split a
+            // single ride across two files and lost the earlier context.
+            RideLog.shared.log(.nav, "osm_navigation_start", ["label": destination.label])
             env.osm.start(to: coordinate,
                           label: destination.label,
                           from: env.location.currentCoordinate)
