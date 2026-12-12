@@ -19,6 +19,18 @@ struct BikeDataScreen: View {
                         connectionPanel
 
                         if bike.state == .authenticated || !bike.gattTable.isEmpty {
+                            // KTMDash: the parked-only symbol test. Only offered
+                            // on an authenticated session, because every control
+                            // on it writes straight to the dash.
+                            if bike.isAuthenticated {
+                                NavigationLink {
+                                    DashTestScreen()
+                                } label: {
+                                    Text("Dash symbol test")
+                                        .frame(maxWidth: .infinity, minHeight: Theme.minTouchTarget)
+                                }
+                                .buttonStyle(PrimaryButtonStyle())
+                            }
                             capabilitiesPanel
                             telemetryPanel
                             if !bike.deviceInfo.isEmpty { deviceInfoPanel }

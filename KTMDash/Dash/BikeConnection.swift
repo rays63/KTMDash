@@ -313,6 +313,58 @@ final class BikeConnection: NSObject, ObservableObject {
         clearGuidance()
     }
 
+    // KTMDash: parked-only dash test helpers. These exist so the physical
+    // behaviour of the centre view can be established on the bike — which slot
+    // sits where, which icon numbers the dash actually has artwork for, and
+    // what the font does with non-ASCII. Nothing here runs during guidance.
+
+    /// Drive every centre-view slot at once, so each characteristic can be
+    /// matched to the area of the dash it owns.
+    ///
+    /// `ascii == false` sends the text unfiltered. That is the only way to find
+    /// out whether the dash font can render anything beyond ASCII — our normal
+    /// `writeLabel` folds non-ASCII to spaces before it ever reaches the bike,
+    /// which would make a working font look broken.
+    func sendSlotTest(icon: UInt8, distance: String, info: String, road: String,
+                      eta: String, remaining: String, ascii: Bool = true) {
+        guard isAuthenticated else { return }
+        greetingTimer?.cancel()
+        sendNavigationState(guidanceOn: true)
+        writeData(BccuProtocol.turnIcon, BccuProtocol.turnIconPayload(icon))
+        let slots: [(CBUUID, String, Int)] = [
+            (BccuProtocol.turnDistance, distance, BccuProtocol.turnDistanceMax),
+            (BccuProtocol.turnInfo, info, BccuProtocol.turnInfoMax),
+            (BccuProtocol.turnRoad, road, BccuProtocol.turnRoadMax),
+            (BccuProtocol.eta, eta, BccuProtocol.etaMax),
+            (BccuProtocol.remainingDistance, remaining, BccuProtocol.remainingDistanceMax),
+        ]
+        for (uuid, text, max) in slots {
+            if ascii {
+                writeLabel(uuid, text, max)
+            } else {
+                AppLog.log("Dash", "raw (non-ASCII) write to \(shortCode(uuid)): \(text.unicodeScalars.count) scalars")
+                writeData(uuid, BccuProtocol.labelPayload(text, maxLen: max))
+            }
+        }
+        sentGuidance = nil
+    }
+
+    /// Show one icon with its own number and name beside it.
+    func sendIconProbe(_ icon: UInt8, name: String) {
+        AppLog.log("Dash", "icon probe \(icon) (\(name))")
+        sendSlotTest(icon: icon, distance: "#\(icon)", info: name,
+                     road: name, eta: "--:--", remaining: "0.0 km")
+    }
+
+    /// The greeting's "Hi <name>!" prefix.
+    var riderName: String {
+        get { UserDefaults.standard.string(forKey: "riderName") ?? "" }
+        set {
+            UserDefaults.standard.set(newValue, forKey: "riderName")
+            objectWillChange.send()
+        }
+    }
+
     // MARK: - Connection internals
 
     private func connect(_ p: CBPeripheral) {
