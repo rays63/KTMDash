@@ -60,7 +60,7 @@ struct RideScreen: View {
                         // Simulator only: start a known Kathmandu route without
                         // typing, so a replayed GPS track can be used to check
                         // that guidance actually advances.
-                        if env.selectedDestination == nil, settings.provider == .osm {
+                        if env.selectedDestination == nil {
                             Button("Test ride: Thamel → Maharajgunj") {
                                 let destination = Destination.point(
                                     .init(latitude: 27.7372, longitude: 85.3300),

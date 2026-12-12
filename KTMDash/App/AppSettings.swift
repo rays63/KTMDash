@@ -32,7 +32,7 @@ final class AppSettings: ObservableObject {
         }
     }
 
-    @AppStorage("provider") var provider: Provider = .osm
+    @AppStorage("provider") var provider: Provider = .google
 
     @AppStorage("units") var units: Units = .metric
 
