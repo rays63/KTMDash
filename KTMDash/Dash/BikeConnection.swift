@@ -143,6 +143,11 @@ final class BikeConnection: NSObject, ObservableObject {
 
     /// KTMDash: the first auth frame of this connection, to detect nonce repeats.
     private var firstAuthFrame: [UInt8]?
+    // KTMDash: handshake-race diagnostics. Another app on this phone that also
+    // subscribes to 0701 receives the same m1 and can answer it first, which
+    // would leave our derivation wrong with no other outward sign.
+    private var authSubscribeAt: Date?
+    private var m1Count = 0
     private var tempIv: [UInt8]?
     private var tempSecret: [UInt8]?
     private var sessionKeys: [[UInt8]]?
@@ -316,7 +321,9 @@ final class BikeConnection: NSObject, ObservableObject {
         p.delegate = self
         bikeName = p.name ?? bikeName
         state = .connecting
-        AppLog.log("BLE", "Connecting to \(p.name ?? p.identifier.uuidString)")
+        // KTMDash: a peripheral already in .connected means some other app on
+        // this phone is holding the link open before we have asked for it.
+        AppLog.log("BLE", "Connecting to \(p.name ?? p.identifier.uuidString) [link \(Self.stateName(p.state))]")
         central.connect(p, options: nil)
     }
 
@@ -325,6 +332,7 @@ final class BikeConnection: NSObject, ObservableObject {
         greetingTimer?.cancel(); bannerClearTimer?.cancel()
         tempIv = nil; tempSecret = nil; sessionKeys = nil; activeKey = nil
         firstAuthFrame = nil  // KTMDash
+        authSubscribeAt = nil; m1Count = 0  // KTMDash
         pendingDiagnosticReads.removeAll()  // KTMDash
         characteristics.removeAll()
         queue.removeAll(); opInFlight = false
@@ -366,6 +374,17 @@ final class BikeConnection: NSObject, ObservableObject {
     // MARK: - Handshake
 
     /// KTMDash: hex helper for the handshake diagnostics.
+    // KTMDash: readable CBPeripheralState, for the connect-time link log.
+    static func stateName(_ s: CBPeripheralState) -> String {
+        switch s {
+        case .disconnected:  return "disconnected"
+        case .connecting:    return "connecting"
+        case .connected:     return "ALREADY CONNECTED"
+        case .disconnecting: return "disconnecting"
+        @unknown default:    return "unknown"
+        }
+    }
+
     static func hex(_ bytes: [UInt8]) -> String {
         bytes.map { String(format: "%02x", $0) }.joined(separator: " ")
     }
@@ -376,12 +395,17 @@ final class BikeConnection: NSObject, ObservableObject {
         // never run against a real dash, and the decrypted command byte alone is
         // not enough to tell a wrong key from the dash simply re-sending its
         // nonce. Hex of the frames is the only way to tell those apart.
-        AppLog.log("AuthHex", "rx \(value.count)B \(Self.hex(value))")
+        let sinceSub = authSubscribeAt.map { String(format: "%.0fms", Date().timeIntervalSince($0) * 1000) } ?? "?"
+        AppLog.log("AuthHex", "rx \(value.count)B +\(sinceSub) \(Self.hex(value))")
 
         guard let iv = tempIv, let secret = tempSecret else {
             // Step 1: bike nonce m1 -> reply with our nonce m2, derive temp IV/secret.
             guard value.count >= 16 else { return }
-            AppLog.log("Auth", "Received m1 (bike nonce)")
+            m1Count += 1
+            AppLog.log("Auth", "Received m1 (bike nonce) #\(m1Count) at +\(sinceSub)")
+            if m1Count > 1 {
+                AppLog.log("Auth", "!! This is m1 number \(m1Count) - the dash restarted the handshake")
+            }
             let m1 = Array(value.prefix(16))
             let m2 = BccuCrypto.randomBytes(16)
             let t = BccuCrypto.tempIvAndSecret(m1: m1, m2: m2)
@@ -835,6 +859,7 @@ extension BikeConnection: CBPeripheralDelegate {
             AppLog.log("BLE", "Max write length: \(peripheral.maximumWriteValueLength(for: .withResponse)) bytes")
             // Subscribing to AUTH_REQUEST starts the handshake (bike sends m1).
             // On first use iOS shows its pairing prompt and the dash asks to "add device".
+            authSubscribeAt = Date()  // KTMDash
             enqueue(.subscribe(BccuProtocol.authRequest))
         }
     }
