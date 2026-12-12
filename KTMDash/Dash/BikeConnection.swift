@@ -600,7 +600,11 @@ final class BikeConnection: NSObject, ObservableObject {
                             (BccuProtocol.turnRoad, BccuProtocol.turnRoadMax),
                             (BccuProtocol.eta, BccuProtocol.etaMax),
                             (BccuProtocol.remainingDistance, BccuProtocol.remainingDistanceMax)] {
-            writeData(uuid, BccuProtocol.labelPayload("", maxLen: max, visibility: .off))
+            // KTMDash: a single space, not "". Confirmed on the bike: every
+            // write of an empty payload returned `write ok` and the dash kept
+            // showing the previous text, so "Clear the dash" did nothing. The
+            // same fact is noted in writeLabel below; this path never had it.
+            writeData(uuid, BccuProtocol.labelPayload(" ", maxLen: max, visibility: .off))
         }
         sentGuidance = nil
     }

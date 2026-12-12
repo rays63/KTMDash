@@ -145,17 +145,89 @@ enum BccuProtocol {
     }
 
     /// Official-app truncation: fits -> unchanged, else cut to maxLen-3 and append "...".
+    ///
+    /// KTMDash: the slot limits are a byte budget on the wire, not a character
+    /// count. The official app only ever sends Latin text, where the two are the
+    /// same, so it can get away with counting characters. We cannot: a Kathmandu
+    /// road name in Devanagari is three UTF-8 bytes per character, and counting
+    /// characters produced a 64-byte frame for a 32-byte slot. The dash rejected
+    /// those writes outright with "The value's length is invalid".
     static func elipse(_ text: String, _ maxLen: Int) -> String {
-        if text.count <= maxLen { return text }
+        if text.count <= maxLen && text.utf8.count <= maxLen { return text }
         if maxLen <= 3 { return String(text.prefix(maxLen)) }
-        return String(text.prefix(maxLen - 3)) + "..."
+        // Trim by characters until the UTF-8 length fits too, so a multi-byte
+        // character is never cut in half.
+        var out = String(text.prefix(maxLen - 3))
+        while out.utf8.count > maxLen - 3, !out.isEmpty { out.removeLast() }
+        return out + "..."
     }
 
-    /// The dash font is ASCII only: map anything else to a space, collapse whitespace.
+    /// Render text in something the dash can actually draw.
+    ///
+    /// KTMDash: the dash font has no Devanagari glyphs. Confirmed on Ray's Duke
+    /// 200 on 12 Dec 2026 - the road slot (0707) accepted a 64-byte Devanagari
+    /// write and returned `write ok`, and the dash displayed nothing. So a road
+    /// name has to be romanised before it is sent, not merely filtered: the old
+    /// behaviour mapped every non-ASCII scalar to a space, which turned
+    /// "लाजिम्पाट सडक" into an empty slot.
+    ///
+    /// ICU's Any-Latin transform handles Devanagari, and stripping the
+    /// diacritics it emits leaves plain ASCII: लाजिम्पाट सडक -> "lajimpata sadaka".
+    /// Foundation only, no new dependency.
     static func asciiClean(_ s: String) -> String {
-        let folded = s.folding(options: [.diacriticInsensitive, .widthInsensitive], locale: nil)
+        var text = s
+        var romanised = false
+        if text.unicodeScalars.contains(where: { $0.value > 127 }) {
+            if let latin = text.applyingTransform(.toLatin, reverse: false) {
+                text = latin
+                romanised = true
+            }
+        }
+        if romanised { text = expandDigraphs(text) }
+        let folded = text.folding(options: [.diacriticInsensitive, .widthInsensitive], locale: nil)
         let mapped = String(folded.unicodeScalars.map { (32...126).contains($0.value) ? Character($0) : " " })
-        return mapped.split(separator: " ", omittingEmptySubsequences: true).joined(separator: " ")
+        let words = mapped.split(separator: " ", omittingEmptySubsequences: true).map(String.init)
+        guard romanised else { return words.joined(separator: " ") }
+        return words.map { titleCased(dropFinalSchwa($0)) }.joined(separator: " ")
+    }
+
+    /// Nepali and Hindi drop the inherent "a" at the end of a word; ICU's
+    /// transliteration keeps it. Without this, ठमेल reaches the dash as
+    /// "thamela" rather than "Thamel" and कान्तिपथ as "kantipatha".
+    ///
+    /// Only the final schwa is handled. Word-internal schwa deletion needs real
+    /// linguistic rules, so महाराजगञ्ज still comes out "Maharajaganj" rather than
+    /// the signposted "Maharajgunj" - readable, not authentic. Applied only to
+    /// text we romanised ourselves, so genuine English names are left alone.
+    private static func dropFinalSchwa(_ word: String) -> String {
+        guard word.count > 3, word.hasSuffix("a") else { return word }
+        let withoutA = String(word.dropLast())
+        // Keep the "a" when it follows a vowel: dropping it there would damage
+        // a real diphthong rather than remove an inherent vowel.
+        guard let last = withoutA.last, !"aeiou".contains(last) else { return word }
+        return withoutA
+    }
+
+    /// Two ICU letters whose sound is a digraph in English. Stripping their
+    /// diacritics instead loses the sound: रिङ रोड becomes "Rin Rod" rather than
+    /// "Ring Rod", and Ring Road is the road Ray will see most often.
+    ///
+    /// Deliberately only these. The obvious next candidate, n-tilde for ञ, is
+    /// wrong in the conjunct that actually occurs: महाराजगञ्ज is "…ganj", not
+    /// "…ganyj", so mapping it would make a common name worse.
+    private static func expandDigraphs(_ s: String) -> String {
+        var out = s
+        for (from, to) in [("\u{1E45}", "ng"), ("\u{1E44}", "Ng"),
+                           ("\u{015B}", "sh"), ("\u{015A}", "Sh"),
+                           ("\u{1E63}", "sh"), ("\u{1E62}", "Sh")] {
+            out = out.replacingOccurrences(of: from, with: to)
+        }
+        return out
+    }
+
+    private static func titleCased(_ word: String) -> String {
+        guard let first = word.first else { return word }
+        return String(first).uppercased() + word.dropFirst()
     }
 
     /// Decrypted+unframed RCM payload: byte16 == 0xFF -> active, byte17 = pressed bitmask.

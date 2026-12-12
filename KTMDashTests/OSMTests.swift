@@ -148,3 +148,72 @@ final class OSMTests: XCTestCase {
         XCTAssertEqual(step.instruction, "Arrive at your destination")
     }
 }
+
+// MARK: - Dash text rendering
+
+/// The dash font has no Devanagari glyphs — confirmed on the bike, where a
+/// 64-byte Devanagari write to 0707 returned `write ok` and displayed nothing.
+/// Road names from OSRM in Kathmandu are Devanagari, so they must be romanised
+/// and must fit a byte budget, not a character count.
+final class DashTextTests: XCTestCase {
+
+    func testDevanagariIsRomanisedNotBlanked() {
+        // लाजिम्पाट सडक — "Lazimpat Road".
+        let input = "\u{0932}\u{093E}\u{091C}\u{093F}\u{092E}\u{094D}\u{092A}\u{093E}\u{091F} \u{0938}\u{0921}\u{0915}"
+        let out = BccuProtocol.asciiClean(input)
+        XCTAssertFalse(out.isEmpty, "Devanagari must not clean away to nothing")
+        XCTAssertTrue(out.allSatisfy { $0.isASCII }, "result must be ASCII, got \(out)")
+        XCTAssertTrue(out.lowercased().contains("jim"), "expected a romanisation of लाजिम्पाट, got \(out)")
+    }
+
+    func testAsciiTextIsUnchanged() {
+        XCTAssertEqual(BccuProtocol.asciiClean("Maharajgunj Ring Road"), "Maharajgunj Ring Road")
+    }
+
+    func testTruncationRespectsByteBudgetNotCharacterCount() {
+        // 13 Devanagari characters is 37 UTF-8 bytes: under a 16-character
+        // limit but over a 16-byte slot. This overflow made the dash reject
+        // every write to 0706 with "The value's length is invalid".
+        let input = "\u{0932}\u{093E}\u{091C}\u{093F}\u{092E}\u{094D}\u{092A}\u{093E}\u{091F} \u{0938}\u{0921}\u{0915}"
+        for maxLen in [BccuProtocol.turnDistanceMax, BccuProtocol.turnInfoMax, BccuProtocol.turnRoadMax] {
+            let out = BccuProtocol.elipse(input, maxLen)
+            XCTAssertLessThanOrEqual(out.utf8.count, maxLen,
+                                     "slot of \(maxLen) got \(out.utf8.count) bytes")
+        }
+    }
+
+    func testLabelPayloadFitsTheSlot() {
+        let input = "\u{0932}\u{093E}\u{091C}\u{093F}\u{092E}\u{094D}\u{092A}\u{093E}\u{091F} \u{0938}\u{0921}\u{0915}"
+        let payload = BccuProtocol.labelPayload(input, maxLen: BccuProtocol.turnInfoMax)
+        // One visibility byte plus the text.
+        XCTAssertLessThanOrEqual(payload.count, BccuProtocol.turnInfoMax + 1)
+    }
+
+    func testFinalSchwaIsDropped() {
+        // ठमेल -> "Thamel", not ICU's raw "thamela".
+        XCTAssertEqual(BccuProtocol.asciiClean("\u{0920}\u{092E}\u{0947}\u{0932}"), "Thamel")
+        // कान्तिपथ -> "Kantipath".
+        XCTAssertEqual(BccuProtocol.asciiClean("\u{0915}\u{093E}\u{0928}\u{094D}\u{0924}\u{093F}\u{092A}\u{0925}"), "Kantipath")
+    }
+
+    func testNgDigraphSurvives() {
+        // रिङ रोड is Ring Road; stripping the diacritic alone gives "Rin Rod".
+        let out = BccuProtocol.asciiClean("\u{0930}\u{093F}\u{0919} \u{0930}\u{094B}\u{0921}")
+        XCTAssertTrue(out.lowercased().hasPrefix("ring"), "expected a 'ring' prefix, got \(out)")
+    }
+
+    func testEnglishNamesAreNotMangledBySchwaDeletion() {
+        // A genuine English name must not have letters removed: "Kalanki" and
+        // "Tesla" both end in a vowel that is not an inherent schwa.
+        XCTAssertEqual(BccuProtocol.asciiClean("Kalanki Chowk"), "Kalanki Chowk")
+        XCTAssertEqual(BccuProtocol.asciiClean("Patan Durbar Square"), "Patan Durbar Square")
+    }
+
+    func testCleanedRoadNameFitsAfterRomanisation() {
+        let input = "\u{0932}\u{093E}\u{091C}\u{093F}\u{092E}\u{094D}\u{092A}\u{093E}\u{091F} \u{0938}\u{0921}\u{0915}"
+        let cleaned = BccuProtocol.asciiClean(input)
+        let fitted = BccuProtocol.elipse(cleaned, BccuProtocol.turnRoadMax)
+        XCTAssertLessThanOrEqual(fitted.utf8.count, BccuProtocol.turnRoadMax)
+        XCTAssertFalse(fitted.trimmingCharacters(in: .whitespaces).isEmpty)
+    }
+}
