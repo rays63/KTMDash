@@ -11,6 +11,9 @@ struct DebugPanel: View {
     let secondsSinceFeed: Double?
     let longestGapSec: Double
     let gpsAccuracy: Double?
+    /// Phase 2: what actually reached the dash. nil when there is no bridge
+    /// (previews and the Phase 1 panel), so the section simply does not show.
+    var dash: DashBridge? = nil
 
     var body: some View {
         VStack(spacing: 10) {
@@ -50,6 +53,28 @@ struct DebugPanel: View {
                     DebugRow("gps accuracy", gpsAccuracy.map { "±\(Int($0.rounded())) m" } ?? "—",
                              tint: gpsTint)
                 }
+            }
+
+            if let dash { dashPanel(dash) }
+        }
+    }
+
+    /// What the dash is actually being shown.
+    ///
+    /// The point of this is attribution: when a turn does not appear on the
+    /// bike, this says whether it was never sent, sent and dropped as a
+    /// duplicate, or sent and ignored by the dash.
+    private func dashPanel(_ dash: DashBridge) -> some View {
+        Panel("Dash") {
+            VStack(spacing: 6) {
+                DebugRow("sent", "\(dash.sentCount)")
+                DebugRow("dropped", "\(dash.droppedCount)",
+                         tint: dash.sentCount == 0 && dash.droppedCount > 0 ? Theme.warn : Theme.primaryText)
+                DebugRow("icon", dash.lastSent.map { "\($0.icon)" } ?? "—")
+                DebugRow("distance", dash.lastSent?.distance ?? "—")
+                DebugRow("road", dash.lastSent?.road ?? "—")
+                DebugRow("eta", dash.lastSent?.eta ?? "—")
+                DebugRow("remaining", dash.lastSent?.remaining ?? "—")
             }
         }
     }

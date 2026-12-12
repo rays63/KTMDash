@@ -1,3 +1,4 @@
+import Combine
 import CoreLocation
 import Foundation
 import SwiftUI
@@ -16,11 +17,16 @@ final class AppEnvironment: ObservableObject {
     let osm: OSMGuidanceEngine
     /// Phase 2: read-only dash diagnostics. Vendored from KTMNav.
     let bike = BikeConnection()
+    /// Phase 2: carries turn updates from whichever provider is active onto the
+    /// dash. Created after `bike` and `settings`, so it is declared late.
+    let dash: DashBridge
 
     /// Set by the Search tab, consumed by the Ride tab.
     @Published var selectedDestination: Destination?
     /// Which tab is showing; Search sets this to `.ride` after a selection.
     @Published var selectedTab: Tab = .ride
+
+    private var cancellables = Set<AnyCancellable>()
 
     enum Tab: Hashable {
         case ride, search, bike, log, settings
@@ -33,10 +39,36 @@ final class AppEnvironment: ObservableObject {
         self.terms = TermsGate()
         self.navigation = NavigationService(settings: settings)
         self.osm = OSMGuidanceEngine(settings: settings)
+        self.dash = DashBridge(bike: bike, settings: settings)
         self.location.onLocation = { [weak self] fix in
             guard let self, self.settings.provider == .osm else { return }
             self.osm.update(location: fix)
         }
+        observeTurnsForDash()
+    }
+
+    // MARK: Dash
+
+    /// Mirror the active provider's turn feed onto the dash.
+    ///
+    /// Both providers publish `turn`, so this subscribes to each and lets
+    /// `DashBridge` drop whatever is not from the provider in use. Doing the
+    /// filtering at the point of delivery rather than resubscribing on every
+    /// provider switch keeps the subscription set fixed for the app's lifetime.
+    private func observeTurnsForDash() {
+        navigation.$turn
+            .sink { [weak self] turn in
+                guard let self, self.settings.provider == .google else { return }
+                self.dash.send(turn)
+            }
+            .store(in: &cancellables)
+
+        osm.$turn
+            .sink { [weak self] turn in
+                guard let self, self.settings.provider == .osm else { return }
+                self.dash.send(turn)
+            }
+            .store(in: &cancellables)
     }
 
     /// Called once on first appearance.
@@ -94,6 +126,8 @@ final class AppEnvironment: ObservableObject {
     /// Stops whichever stack is running.
     func stopNavigation() {
         settings.provider == .osm ? osm.stop() : navigation.stop()
+        // Leave nothing stale in front of the rider when guidance ends.
+        dash.clear()
     }
 
     func choose(_ destination: Destination) {

@@ -79,7 +79,8 @@ struct RideScreen: View {
                             feedCount: env.feedCount,
                             secondsSinceFeed: env.secondsSinceLastFeed(now: now),
                             longestGapSec: env.longestGapSec,
-                            gpsAccuracy: env.location.accuracyMeters
+                            gpsAccuracy: env.location.accuracyMeters,
+                            dash: env.dash
                         )
                     }
                     .padding(Theme.gutter)
