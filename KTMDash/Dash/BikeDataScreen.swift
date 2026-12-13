@@ -9,6 +9,7 @@ struct BikeDataScreen: View {
 
     @EnvironmentObject private var bike: BikeConnection
     @EnvironmentObject private var settings: AppSettings
+    @State private var confirmForget = false
 
     var body: some View {
         NavigationStack {
@@ -38,6 +39,7 @@ struct BikeDataScreen: View {
                             if !bike.deviceInfo.isEmpty { deviceInfoPanel }
                             buttonsPanel
                             if settings.showDebug { gattPanel }
+                            forgetBikeButton
                         } else {
                             ErrorBanner(level: .info,
                                         title: "Not connected",
@@ -80,11 +82,6 @@ struct BikeDataScreen: View {
                 // setting among them silently breaks the dash link. Nothing a
                 // rider needs, and three ways to break it by accident.
 
-                Button("Forget bike and clear keys") {
-                    bike.forgetBike()
-                }
-                .buttonStyle(SecondaryButtonStyle())
-
                 HStack(spacing: 10) {
                     if bike.isAuthenticated {
                         Button("Disconnect") { bike.disconnect() }
@@ -121,6 +118,30 @@ struct BikeDataScreen: View {
                     }
                 }
             }
+        }
+    }
+
+    /// Clearing the key pool means re-pairing with the dash at the bike, which
+    /// is not something to discover after a mis-tap. It was a full-width
+    /// secondary button in the middle of the screen, the same size and weight
+    /// as Disconnect. Now it is small, last on the page, and asks first.
+    private var forgetBikeButton: some View {
+        Button(role: .destructive) {
+            confirmForget = true
+        } label: {
+            Text("Forget bike and clear keys")
+                .font(.system(size: 14))
+                .foregroundStyle(Theme.danger.opacity(0.85))
+                .frame(maxWidth: .infinity, minHeight: 44)
+        }
+        .padding(.top, 8)
+        .confirmationDialog("Forget this bike?",
+                            isPresented: $confirmForget,
+                            titleVisibility: .visible) {
+            Button("Forget bike", role: .destructive) { bike.forgetBike() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("The stored key pool is deleted. You will have to confirm the pairing on the dash again, at the bike.")
         }
     }
 

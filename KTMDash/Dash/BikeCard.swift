@@ -84,11 +84,11 @@ struct BikeCard: View {
 
     private var artwork: some View {
         ZStack {
+            // Black, not the orange gradient it had: the artwork is a dark
+            // illustration and the gradient washed it out. Black also hides
+            // any imperfection left at the edge of the cut-out background.
             RoundedRectangle(cornerRadius: Theme.corner)
-                .fill(
-                    LinearGradient(colors: [Theme.accent.opacity(0.20), Theme.accent.opacity(0.02)],
-                                   startPoint: .top, endPoint: .bottom)
-                )
+                .fill(Color.black)
             // The source is a 1000x1000 square with a wide transparent margin,
             // so fitting it to the card's height leaves the bike small and
             // floating. Filling the width and clipping crops only that margin.
