@@ -50,21 +50,6 @@ struct RideScreen: View {
 
                         if settings.showMap { mapSection }
 
-                        #if DEBUG
-                        // Simulator only: start a known Kathmandu route without
-                        // typing, so a replayed GPS track can be used to check
-                        // that guidance actually advances.
-                        if env.selectedDestination == nil {
-                            Button("Test ride: Thamel → Maharajgunj") {
-                                let destination = Destination.point(
-                                    .init(latitude: 27.7372, longitude: 85.3300),
-                                    label: "Maharajgunj (test)")
-                                env.choose(destination)
-                            }
-                            .buttonStyle(SecondaryButtonStyle())
-                        }
-                        #endif
-
                         if settings.showDebug {
                             DebugPanel(
                                 turn: env.activeTurn,
