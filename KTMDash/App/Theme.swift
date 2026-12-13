@@ -46,14 +46,29 @@ struct PrimaryButtonStyle: ButtonStyle {
     var tint: Color = Theme.accent
 
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(size: 22, weight: .bold))
-            .foregroundStyle(Color.black)
-            .frame(maxWidth: .infinity)
-            .frame(height: Theme.primaryButtonHeight)
-            .background(tint.opacity(configuration.isPressed ? 0.75 : 1))
-            .clipShape(RoundedRectangle(cornerRadius: Theme.corner))
-            .contentShape(Rectangle())
+        StyledLabel(configuration: configuration, tint: tint)
+    }
+
+    /// A nested view so the style can read `isEnabled`, which `makeBody` cannot
+    /// see directly. Without it a disabled START stayed orange at reduced
+    /// opacity and still read as "press me".
+    private struct StyledLabel: View {
+        let configuration: Configuration
+        let tint: Color
+        @Environment(\.isEnabled) private var isEnabled
+
+        var body: some View {
+            configuration.label
+                .font(.system(size: 22, weight: .bold))
+                .foregroundStyle(isEnabled ? Color.black : Theme.secondaryText)
+                .frame(maxWidth: .infinity)
+                .frame(height: Theme.primaryButtonHeight)
+                .background(isEnabled
+                            ? tint.opacity(configuration.isPressed ? 0.75 : 1)
+                            : Theme.surfaceRaised)
+                .clipShape(RoundedRectangle(cornerRadius: Theme.corner))
+                .contentShape(Rectangle())
+        }
     }
 }
 

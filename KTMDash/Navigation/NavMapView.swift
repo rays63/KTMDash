@@ -1,3 +1,4 @@
+import CoreLocation
 import GoogleMaps
 import GoogleNavigation
 import SwiftUI
@@ -13,6 +14,20 @@ import SwiftUI
 struct NavMapView: UIViewRepresentable {
 
     let session: GMSNavigationSession?
+    /// Where to point the camera before guidance starts.
+    ///
+    /// Without this the map opens on its default world view — Ray saw Europe
+    /// from Kathmandu. `cameraMode = .following` only takes effect once a
+    /// session is attached, which is not true while picking a destination.
+    var center: CLLocationCoordinate2D?
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    final class Coordinator {
+        /// Centre once. Re-centring on every location update would fight the
+        /// rider whenever they panned the map.
+        var hasCentered = false
+    }
 
     func makeUIView(context: Context) -> GMSMapView {
         let mapView = GMSMapView()
@@ -29,6 +44,10 @@ struct NavMapView: UIViewRepresentable {
 
     func updateUIView(_ mapView: GMSMapView, context: Context) {
         attach(session, to: mapView)
+        if !mapView.isNavigationEnabled, !context.coordinator.hasCentered, let center {
+            mapView.camera = GMSCameraPosition(target: center, zoom: 14)
+            context.coordinator.hasCentered = true
+        }
     }
 
     private func attach(_ session: GMSNavigationSession?, to mapView: GMSMapView) {

@@ -14,6 +14,9 @@ struct TurnCard: View {
     let turn: TurnUpdate
     let isGuiding: Bool
     let destination: String?
+    /// Tapped when there is nowhere to go yet. Without it the idle card told
+    /// the rider to use the Search tab and gave them nothing to press.
+    var onChooseDestination: (() -> Void)?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -107,25 +110,34 @@ struct TurnCard: View {
 
     private var idleBody: some View {
         VStack(spacing: 10) {
-            Image(systemName: destination == nil ? "magnifyingglass" : "location.north.circle.fill")
-                .font(.system(size: 40, weight: .semibold))
-                .foregroundStyle(destination == nil ? Theme.secondaryText : Theme.accent)
+            if let destination {
+                Image(systemName: "location.north.circle.fill")
+                    .font(.system(size: 34, weight: .semibold))
+                    .foregroundStyle(Theme.accent)
 
-            Text(destination ?? "No destination")
-                .font(.system(size: 22, weight: .bold))
-                .foregroundStyle(Theme.primaryText)
-                .multilineTextAlignment(.center)
-                .lineLimit(2)
-                .minimumScaleFactor(0.7)
+                Text(destination)
+                    .font(.system(size: 22, weight: .bold))
+                    .foregroundStyle(Theme.primaryText)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.7)
 
-            Text(destination == nil
-                 ? "Pick somewhere on the Search tab"
-                 : (isGuiding ? "Finding your position…" : "Ready — press START"))
-                .font(.system(size: 15))
-                .foregroundStyle(Theme.secondaryText)
-                .multilineTextAlignment(.center)
+                Text(isGuiding ? "Finding your position…" : "Ready — press START")
+                    .font(.system(size: 15))
+                    .foregroundStyle(Theme.secondaryText)
+            } else {
+                Text("Where to?")
+                    .font(.system(size: 22, weight: .bold))
+                    .foregroundStyle(Theme.primaryText)
+
+                Button {
+                    onChooseDestination?()
+                } label: {
+                    Label("Choose a destination", systemImage: "magnifyingglass")
+                }
+                .buttonStyle(SecondaryButtonStyle())
+            }
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 8)
     }
 }

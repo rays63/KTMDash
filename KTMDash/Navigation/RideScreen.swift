@@ -34,7 +34,8 @@ struct RideScreen: View {
 
                         TurnCard(turn: env.activeTurn,
                                  isGuiding: env.isGuiding,
-                                 destination: env.selectedDestination?.label)
+                                 destination: env.selectedDestination?.label,
+                                 onChooseDestination: { env.selectedTab = .search })
 
                         statusStrip
 
@@ -70,6 +71,9 @@ struct RideScreen: View {
                         debugToggle
                     }
                     .padding(Theme.gutter)
+                    // The control bar sits over the scroll view, so the last
+                    // item needs room or the map is clipped by the START button.
+                    .padding(.bottom, Theme.gutter)
                 }
 
                 controlBar
@@ -169,7 +173,8 @@ struct RideScreen: View {
                     OSMAttribution()
                 }
             } else if ServicesBootstrap.result.isReady {
-                NavMapView(session: env.navigation.session)
+                NavMapView(session: env.navigation.session,
+                           center: env.location.currentCoordinate)
             } else {
                 mapPlaceholder
             }
