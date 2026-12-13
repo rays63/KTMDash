@@ -29,8 +29,9 @@ struct TurnCard: View {
         .frame(maxWidth: .infinity)
         .padding(.vertical, 20)
         .padding(.horizontal, Theme.gutter)
-        .background(Theme.surface)
-        .clipShape(RoundedRectangle(cornerRadius: Theme.corner))
+        // Orange edge only while a turn is actually live, so the card reads as
+        // armed at a glance rather than always looking the same.
+        .angularCard(active: isGuiding && turn.hasStep, cut: 18)
     }
 
     // MARK: Guiding
@@ -38,10 +39,14 @@ struct TurnCard: View {
     private var guidanceBody: some View {
         VStack(spacing: 14) {
             HStack(alignment: .center, spacing: 18) {
+                // The arrow sits in its own chamfered well: at 56pt against a
+                // flat card it floated, and the frame gives the eye a target.
                 Image(systemName: ManeuverSymbol.name(for: turn))
-                    .font(.system(size: 56, weight: .semibold))
+                    .font(.system(size: 50, weight: .bold))
                     .foregroundStyle(Theme.accent)
-                    .frame(width: 76)
+                    .frame(width: 86, height: 86)
+                    .background { AngularShape(cut: 20).fill(Theme.accent.opacity(0.12)) }
+                    .overlay { AngularShape(cut: 20).strokeBorder(Theme.accent.opacity(0.45), lineWidth: 1) }
                     // A changed arrow is the single most important change on
                     // this screen, so it is the one thing that animates.
                     .contentTransition(.symbolEffect(.replace))
@@ -54,8 +59,10 @@ struct TurnCard: View {
                         .lineLimit(1)
 
                     if turn.isRoundabout {
-                        Text("exit \(turn.roundaboutExit)")
-                            .font(Theme.label(15))
+                        Text("Exit \(turn.roundaboutExit)")
+                            .font(.system(size: 13, weight: .bold))
+                            .tracking(1.2)
+                            .textCase(.uppercase)
                             .foregroundStyle(Theme.accent)
                     }
                 }
@@ -64,19 +71,21 @@ struct TurnCard: View {
 
             if !roadName.isEmpty {
                 Text(roadName)
-                    .font(.system(size: 22, weight: .semibold))
+                    .font(.system(size: 22, weight: .bold))
                     .foregroundStyle(Theme.primaryText)
                     .lineLimit(2)
                     .minimumScaleFactor(0.7)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
 
-            Divider().overlay(Theme.separator)
+            Rectangle().fill(Theme.hairline).frame(height: 1)
 
             HStack(spacing: 0) {
-                stat("ARRIVE", DashFormatter.eta(turn.eta))
-                stat("LEFT", DashFormatter.remainingDistance(turn.remainingMeters))
-                stat("TIME", Format.duration(turn.remainingSec))
+                stat("Arrive", DashFormatter.eta(turn.eta))
+                divider
+                stat("Left", DashFormatter.remainingDistance(turn.remainingMeters))
+                divider
+                stat("Time", Format.duration(turn.remainingSec))
             }
         }
     }
@@ -91,14 +100,15 @@ struct TurnCard: View {
         return ""
     }
 
+    private var divider: some View {
+        Rectangle().fill(Theme.hairline).frame(width: 1, height: 28)
+    }
+
     private func stat(_ label: String, _ value: String) -> some View {
         VStack(spacing: 3) {
-            Text(label)
-                .font(Theme.label(11))
-                .foregroundStyle(Theme.secondaryText)
-                .tracking(0.8)
+            Text(label).captionLabel(10)
             Text(value)
-                .font(.system(size: 19, weight: .semibold, design: .rounded))
+                .font(.system(size: 19, weight: .bold, design: .rounded))
                 .foregroundStyle(Theme.primaryText)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
@@ -113,20 +123,20 @@ struct TurnCard: View {
     /// already asks the question, so this card is simply not shown then.
     private var idleBody: some View {
         VStack(spacing: 10) {
-            Image(systemName: "location.north.circle.fill")
-                .font(.system(size: 34, weight: .semibold))
-                .foregroundStyle(Theme.accent)
+            GlyphTile(size: 52) {
+                Image(systemName: "location.north.fill")
+                    .font(.system(size: 22, weight: .bold))
+            }
 
             Text(destination ?? "Destination")
-                .font(.system(size: 22, weight: .bold))
+                .font(.system(size: 22, weight: .heavy))
                 .foregroundStyle(Theme.primaryText)
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
                 .minimumScaleFactor(0.7)
 
-            Text(isGuiding ? "Finding your position…" : "Ready — press START")
-                .font(.system(size: 15))
-                .foregroundStyle(Theme.secondaryText)
+            Text(isGuiding ? "Finding your position…" : "Ready — press start")
+                .captionLabel(11)
         }
         .frame(maxWidth: .infinity)
     }

@@ -89,7 +89,7 @@ struct DebugPanel: View {
                 .padding(.horizontal, 14)
                 .padding(.vertical, 8)
                 .background(stateColour)
-                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .clipShape(AngularShape(cut: 7))
             Spacer()
         }
     }

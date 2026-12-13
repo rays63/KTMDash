@@ -47,9 +47,7 @@ struct SearchScreen: View {
                     .padding(Theme.gutter)
                 }
             }
-            .navigationTitle("Where to?")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(Theme.background, for: .navigationBar)
+            .angularTitle("Where to?")
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button("Cancel") { dismiss() }
@@ -102,8 +100,7 @@ struct SearchScreen: View {
         }
         .padding(.horizontal, Theme.gutter)
         .frame(height: Theme.minTouchTarget)
-        .background(Theme.surface)
-        .clipShape(RoundedRectangle(cornerRadius: Theme.corner))
+        .angularCard(cut: 12)
     }
 
     // MARK: Results
@@ -158,9 +155,7 @@ struct SearchScreen: View {
                         .padding(.horizontal, Theme.gutter)
                         .frame(minHeight: 64)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Theme.surface)
-                        .clipShape(RoundedRectangle(cornerRadius: Theme.corner))
-                        .contentShape(Rectangle())
+                        .angularCard(cut: 12)
                     }
                     .buttonStyle(.plain)
                 }
@@ -266,8 +261,7 @@ struct SearchScreen: View {
                         .autocorrectionDisabled()
                         .textInputAutocapitalization(.never)
                         .padding(10)
-                        .background(Theme.surfaceRaised)
-                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                        .background { AngularShape(cut: 9).fill(Theme.surfaceRaised) }
 
                     if let pasteError {
                         Text(pasteError)
@@ -381,8 +375,6 @@ struct SuggestionRow: View {
         .padding(.horizontal, Theme.gutter)
         .frame(minHeight: 64)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.surface)
-        .clipShape(RoundedRectangle(cornerRadius: Theme.corner))
-        .contentShape(Rectangle())
+        .angularCard(cut: 12)
     }
 }

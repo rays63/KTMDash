@@ -24,7 +24,22 @@ final class AppEnvironment: ObservableObject {
     /// Set by the Search tab, consumed by the Ride tab.
     @Published var selectedDestination: Destination?
     /// Which tab is showing; Search sets this to `.ride` after a selection.
-    @Published var selectedTab: Tab = .ride
+    @Published var selectedTab: Tab = {
+        #if DEBUG
+        // Simulator harness: `simctl launch ... -KTMDashStartTab bike` opens
+        // straight onto a tab. simctl cannot tap, so without this the only way
+        // to screenshot the Bike or Settings screen was to edit this default
+        // and rebuild — which is exactly how a wrong default ships by accident.
+        if let name = UserDefaults.standard.string(forKey: "KTMDashStartTab") {
+            switch name {
+            case "bike":     return .bike
+            case "settings": return .settings
+            default:         break
+            }
+        }
+        #endif
+        return .ride
+    }()
 
     private var cancellables = Set<AnyCancellable>()
 

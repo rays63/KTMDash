@@ -174,26 +174,26 @@ struct RideScreen: View {
             showSearch = true
         } label: {
             HStack(spacing: 12) {
-                Image(systemName: "magnifyingglass")
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(Theme.accent)
-                Text(env.selectedDestination?.label ?? "Where to?")
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(env.selectedDestination == nil ? Theme.secondaryText : Theme.primaryText)
-                    .lineLimit(1)
-                Spacer(minLength: 0)
-                if env.selectedDestination != nil {
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 14, weight: .bold))
-                        .foregroundStyle(Theme.secondaryText)
+                GlyphTile(size: 38) {
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 16, weight: .bold))
                 }
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Destination").captionLabel(9)
+                    Text(env.selectedDestination?.label ?? "Where to?")
+                        .font(.system(size: 17, weight: .bold))
+                        .foregroundStyle(env.selectedDestination == nil ? Theme.secondaryText : Theme.primaryText)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(Theme.secondaryText)
             }
-            .padding(.horizontal, 16)
-            .frame(height: Theme.minTouchTarget)
+            .padding(.horizontal, 12)
+            .frame(height: Theme.minTouchTarget + 6)
             .frame(maxWidth: .infinity)
-            .background(Theme.surfaceRaised)
-            .clipShape(RoundedRectangle(cornerRadius: Theme.corner))
-            .contentShape(Rectangle())
+            .angularCard(active: env.selectedDestination != nil, cut: 12)
         }
     }
 
@@ -220,10 +220,21 @@ struct RideScreen: View {
             }
         }
         .frame(height: mapExpanded ? 520 : 340)
-        .clipShape(RoundedRectangle(cornerRadius: Theme.corner))
+        // The map cuts the other diagonal to the rest of the app. Google's
+        // attribution sits bottom-left and their terms say it must stay
+        // visible, and the expand button sits top-right; a chamfer on either
+        // of those corners clips one of them. So the cuts go top-left and
+        // bottom-right, where there is nothing to lose.
+        .angularClip(corners: mapCorners)
+        .overlay {
+            AngularShape(cut: Theme.chamfer, corners: mapCorners)
+                .strokeBorder(Theme.hairline, lineWidth: 1)
+        }
         .overlay(alignment: .topTrailing) { mapToggle }
         .animation(.easeInOut(duration: 0.2), value: mapExpanded)
     }
+
+    private let mapCorners: Set<AngularShape.Corner> = [.topLeading, .bottomTrailing]
 
     /// One quiet row: which provider is routing, and whether the dash is live.
     ///
@@ -234,17 +245,21 @@ struct RideScreen: View {
         HStack(spacing: 10) {
             Label {
                 Text(settings.provider.label)
-                    .font(Theme.label(13))
+                    .font(.system(size: 12, weight: .bold))
+                    .tracking(1.0)
+                    .textCase(.uppercase)
             } icon: {
                 Image(systemName: settings.provider == .osm ? "globe.europe.africa.fill" : "g.circle.fill")
             }
             .foregroundStyle(Theme.primaryText)
 
-            Divider().frame(height: 16).overlay(Theme.separator)
+            Rectangle().fill(Theme.hairline).frame(width: 1, height: 18)
 
             Label {
                 Text(dashStatus.text)
-                    .font(Theme.label(13))
+                    .font(.system(size: 12, weight: .bold))
+                    .tracking(1.0)
+                    .textCase(.uppercase)
             } icon: {
                 Image(systemName: dashStatus.symbol)
             }
@@ -253,10 +268,9 @@ struct RideScreen: View {
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 14)
-        .frame(height: 44)
+        .frame(height: 46)
         .frame(maxWidth: .infinity)
-        .background(Theme.surface)
-        .clipShape(Capsule())
+        .angularCard(cut: 10)
     }
 
     private var dashStatus: (text: String, symbol: String, tint: Color) {
@@ -276,7 +290,9 @@ struct RideScreen: View {
         } label: {
             Label(settings.showDebug ? "Hide diagnostics" : "Show diagnostics",
                   systemImage: settings.showDebug ? "chevron.up" : "chevron.down")
-                .font(Theme.label(14))
+                .font(.system(size: 12, weight: .bold))
+                .tracking(1.2)
+                .textCase(.uppercase)
                 .foregroundStyle(Theme.secondaryText)
                 .frame(maxWidth: .infinity, minHeight: 44)
         }
@@ -295,7 +311,7 @@ struct RideScreen: View {
                     .foregroundStyle(Theme.secondaryText)
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: Theme.corner))
+        .angularClip()
     }
 
     private var mapToggle: some View {
@@ -306,8 +322,8 @@ struct RideScreen: View {
                 .font(.system(size: 15, weight: .bold))
                 .foregroundStyle(.white)
                 .frame(width: 44, height: 44)
-                .background(.black.opacity(0.55))
-                .clipShape(Circle())
+                .background { AngularShape(cut: 11).fill(.black.opacity(0.65)) }
+                .overlay { AngularShape(cut: 11).strokeBorder(Theme.hairline, lineWidth: 1) }
         }
         .padding(8)
     }
@@ -330,14 +346,23 @@ struct RideScreen: View {
             } label: {
                 Image(systemName: settings.showMap ? "map.fill" : "map")
                     .font(.system(size: 20, weight: .semibold))
-                    .foregroundStyle(Theme.primaryText)
+                    .foregroundStyle(settings.showMap ? Theme.accent : Theme.secondaryText)
                     .frame(width: Theme.primaryButtonHeight, height: Theme.primaryButtonHeight)
-                    .background(Theme.surfaceRaised)
-                    .clipShape(RoundedRectangle(cornerRadius: Theme.corner))
+                    .background { AngularShape(cut: Theme.chamfer).fill(Theme.surfaceRaised) }
+                    .overlay {
+                        AngularShape(cut: Theme.chamfer)
+                            .strokeBorder(settings.showMap ? Theme.accent.opacity(0.6) : Theme.hairline,
+                                          lineWidth: 1)
+                    }
             }
         }
         .padding(Theme.gutter)
-        .background(Theme.surface.ignoresSafeArea(edges: .bottom))
+        .background(alignment: .top) {
+            ZStack(alignment: .top) {
+                Theme.background
+                Rectangle().fill(Theme.hairline).frame(height: 1)
+            }
+        }
         .confirmationDialog("Stop navigation?", isPresented: $showStopConfirm, titleVisibility: .visible) {
             Button("Stop navigation", role: .destructive) { env.stopNavigation() }
             Button("Keep going", role: .cancel) {}

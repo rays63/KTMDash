@@ -44,9 +44,7 @@ struct DashTestScreen: View {
                 .padding(Theme.gutter)
             }
         }
-        .navigationTitle("Dash test")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(Theme.background, for: .navigationBar)
+        .angularTitle("Dash test")
         .onAppear { name = bike.riderName }
     }
 
@@ -170,8 +168,7 @@ struct DashTestScreen: View {
                 TextField("Your name", text: $name)
                     .textFieldStyle(.plain)
                     .padding(12)
-                    .background(Theme.surfaceRaised)
-                    .cornerRadius(Theme.corner)
+                    .background { AngularShape(cut: 10).fill(Theme.surfaceRaised) }
                     .foregroundStyle(Theme.primaryText)
                     .onSubmit { bike.riderName = name }
                 Button("Save name") { bike.riderName = name }

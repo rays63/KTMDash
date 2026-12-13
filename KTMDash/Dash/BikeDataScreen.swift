@@ -49,9 +49,7 @@ struct BikeDataScreen: View {
                     .padding(Theme.gutter)
                 }
             }
-            .navigationTitle("Bike data")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(Theme.background, for: .navigationBar)
+            .angularTitle("Bike data")
             .toolbar {
                 // Export right here: the dash work happens away from a Mac.
                 ToolbarItem(placement: .topBarTrailing) {
@@ -101,8 +99,20 @@ struct BikeDataScreen: View {
                             bike.connect(to: device.id)
                         } label: {
                             HStack {
-                                Image(systemName: device.looksLikeBike ? "bicycle" : "dot.radiowaves.left.and.right")
-                                    .foregroundStyle(device.looksLikeBike ? Theme.accent : Theme.secondaryText)
+                                // The KTM mark for anything that smells like
+                                // the bike; a plain radio glyph for the rest.
+                                Group {
+                                    if device.looksLikeBike {
+                                        Image("KTMMark")
+                                            .renderingMode(.template)
+                                            .resizable()
+                                            .scaledToFit()
+                                            .frame(width: 26, height: 14)
+                                    } else {
+                                        Image(systemName: "dot.radiowaves.left.and.right")
+                                    }
+                                }
+                                .foregroundStyle(device.looksLikeBike ? Theme.accent : Theme.secondaryText)
                                 Text(device.name)
                                     .font(.system(size: 16, weight: .medium))
                                     .foregroundStyle(Theme.primaryText)
@@ -196,12 +206,13 @@ struct BikeDataScreen: View {
                 ForEach(BccuProtocol.HandlebarButton.allCases, id: \.self) { button in
                     let pressed = bike.lastButtons.contains(button)
                     Text(String(describing: button).uppercased())
-                        .font(Theme.label(12))
+                        .font(.system(size: 12, weight: .bold))
+                        .tracking(0.9)
                         .foregroundStyle(pressed ? .black : Theme.secondaryText)
                         .frame(maxWidth: .infinity)
                         .frame(height: 44)
-                        .background(pressed ? Theme.accent : Theme.surfaceRaised)
-                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                        .background { AngularShape(cut: 8).fill(pressed ? Theme.accent : Theme.surfaceRaised) }
+                        .overlay { AngularShape(cut: 8).strokeBorder(pressed ? .clear : Theme.hairline, lineWidth: 1) }
                 }
             }
         }

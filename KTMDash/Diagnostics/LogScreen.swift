@@ -47,9 +47,7 @@ struct LogScreen: View {
                     }
                 }
             }
-            .navigationTitle("Ride log")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(Theme.background, for: .navigationBar)
+            .angularTitle("Ride log")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     if let url = files.first {
@@ -76,12 +74,13 @@ struct LogScreen: View {
                         if on { enabled.remove(category) } else { enabled.insert(category) }
                     } label: {
                         Text(category.rawValue.uppercased())
-                            .font(Theme.label(12))
+                            .font(.system(size: 12, weight: .bold))
+                            .tracking(1.0)
                             .foregroundStyle(on ? .black : Theme.secondaryText)
-                            .padding(.horizontal, 12)
+                            .padding(.horizontal, 14)
                             .frame(height: 36)
-                            .background(on ? Theme.accent : Theme.surfaceRaised)
-                            .clipShape(Capsule())
+                            .background { AngularShape(cut: 8).fill(on ? Theme.accent : Theme.surfaceRaised) }
+                            .overlay { AngularShape(cut: 8).strokeBorder(on ? .clear : Theme.hairline, lineWidth: 1) }
                     }
                     .buttonStyle(.plain)
                 }

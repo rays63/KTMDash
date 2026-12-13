@@ -16,12 +16,10 @@ struct SettingsScreen: View {
                     VStack(spacing: Theme.gutter) {
                         Panel("Navigation provider") {
                             VStack(alignment: .leading, spacing: 10) {
-                                Picker("Provider", selection: $settings.provider) {
-                                    ForEach(AppSettings.Provider.allCases) { p in
-                                        Text(p.label).tag(p)
-                                    }
-                                }
-                                .pickerStyle(.segmented)
+                                AngularSegmented(selection: $settings.provider,
+                                                 options: AppSettings.Provider.allCases,
+                                                 title: \.label)
+                                    .accessibilityLabel("Navigation provider")
 
                                 Text(settings.provider.detail)
                                     .font(.system(size: 12))
@@ -58,12 +56,10 @@ struct SettingsScreen: View {
                                     .foregroundStyle(Theme.secondaryText)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                 Divider().overlay(Theme.separator)
-                                Picker("Units", selection: $settings.units) {
-                                    ForEach(AppSettings.Units.allCases) { unit in
-                                        Text(unit.label).tag(unit)
-                                    }
-                                }
-                                .pickerStyle(.segmented)
+                                AngularSegmented(selection: $settings.units,
+                                                 options: AppSettings.Units.allCases,
+                                                 title: \.label)
+                                    .accessibilityLabel("Units")
                             }
                             .tint(Theme.accent)
                             .foregroundStyle(Theme.primaryText)
@@ -102,8 +98,7 @@ struct SettingsScreen: View {
                             .padding(.horizontal, Theme.gutter)
                             .frame(height: Theme.minTouchTarget)
                             .frame(maxWidth: .infinity)
-                            .background(Theme.surfaceRaised)
-                            .clipShape(RoundedRectangle(cornerRadius: Theme.corner))
+                            .angularCard(cut: 10)
                         }
 
                         if env.terms.state != .accepted {
@@ -123,9 +118,7 @@ struct SettingsScreen: View {
                     .padding(Theme.gutter)
                 }
             }
-            .navigationTitle("Settings")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(Theme.background, for: .navigationBar)
+            .angularTitle("Settings")
             .sheet(isPresented: $showLicences) { LicenceSheet() }
         }
     }

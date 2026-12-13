@@ -57,11 +57,7 @@ struct ErrorBanner: View {
         }
         .padding(Theme.gutter)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(level.tint.opacity(0.12))
-        .overlay(
-            RoundedRectangle(cornerRadius: Theme.corner)
-                .strokeBorder(level.tint.opacity(0.45), lineWidth: 1)
-        )
-        .clipShape(RoundedRectangle(cornerRadius: Theme.corner))
+        .background { AngularShape().fill(level.tint.opacity(0.12)) }
+        .overlay { AngularShape().strokeBorder(level.tint.opacity(0.45), lineWidth: 1) }
     }
 }

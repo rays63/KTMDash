@@ -90,14 +90,26 @@ are rejected."
 
 ## Artwork
 
-**KTM 200 Duke MY26 press photograph** — `KTMDash/Assets.xcassets/Duke200.imageset/duke200.png`
+**200 Duke illustration** — `KTMDash/Assets.xcassets/Duke200.imageset/duke200.png`
 
-KTM's own product image, supplied by the owner of this build and used on the
-Bike card. It is KTM AG's copyright and is not licensed for redistribution.
+A stylised illustration of the bike, supplied by the owner of this build and
+used on the Bike card, with its background cut out for this app.
 
 It is here because KTMDash is a personal build that runs on one phone and is
 never published. If this app is ever distributed, shown publicly, or put in
-front of anyone else, **this image must be removed first** — replaced either
-with a photograph of the rider's own bike or with original artwork.
+front of anyone else, check first that whoever drew it is happy for it to
+travel with the app.
+
+**"KTM" wordmark** — `KTMDash/Assets.xcassets/KTMMark.imageset/`
+
+The Bike tab icon and the badge on the Bike card. This is our own rendering of
+the letters K-T-M in a condensed italic face, drawn for this app — it is not
+KTM's logo file. The word KTM is nonetheless KTM AG's trademark, and using it
+to mark an app is something only they can license.
+
+It is acceptable here for the same reason as the illustration: one phone, never
+published, no one else sees it. **If this app is ever distributed or shown
+publicly, replace this mark**, because a KTM badge on an app that is not KTM's
+is exactly the kind of use a trademark exists to prevent.
 
 KTMDash is not affiliated with, endorsed by, or connected to KTM AG.
