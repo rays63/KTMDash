@@ -2,14 +2,13 @@ import SwiftUI
 
 /// The bike, at the top of the Bike tab.
 ///
-/// Deliberately not a copy of the reference app's card in one respect: there is
-/// no product photograph. KTM's press images are their copyright, and shipping
-/// one inside this app would be using their artwork without permission, so the
-/// bike is drawn with a symbol instead.
+/// The artwork is KTM's own MY26 200 Duke press photograph, supplied by Ray.
+/// It is their copyright: fine here because this build lives on one phone and
+/// is never published, and not something to carry into anything distributed.
+/// See THIRD_PARTY_NOTICES.md.
 ///
-/// What it does have that a stock card cannot: the identity read off the dash
-/// over BLE — model number, firmware, serial. Those are this bike, not a model
-/// brochure.
+/// What the card has that a brochure cannot: the live state of this particular
+/// dash, and the identity read off it over BLE.
 struct BikeCard: View {
 
     @EnvironmentObject private var bike: BikeConnection
@@ -87,14 +86,22 @@ struct BikeCard: View {
         ZStack {
             RoundedRectangle(cornerRadius: Theme.corner)
                 .fill(
-                    LinearGradient(colors: [Theme.accent.opacity(0.22), Theme.accent.opacity(0.03)],
+                    LinearGradient(colors: [Theme.accent.opacity(0.20), Theme.accent.opacity(0.02)],
                                    startPoint: .top, endPoint: .bottom)
                 )
-            Image(systemName: "bicycle")
-                .font(.system(size: 72, weight: .thin))
-                .foregroundStyle(Theme.primaryText.opacity(bike.isAuthenticated ? 0.9 : 0.4))
+            // The source is a 1000x1000 square with a wide transparent margin,
+            // so fitting it to the card's height leaves the bike small and
+            // floating. Filling the width and clipping crops only that margin.
+            Image("Duke200")
+                .resizable()
+                .scaledToFill()
+                // Dimmed until the dash is live, so the card itself carries the
+                // connection state rather than relying on the status dot alone.
+                .opacity(bike.isAuthenticated ? 1 : 0.55)
+                .animation(.easeInOut(duration: 0.25), value: bike.isAuthenticated)
         }
-        .frame(height: 150)
+        .frame(height: 170)
+        .clipShape(RoundedRectangle(cornerRadius: Theme.corner))
         .padding(.horizontal, Theme.gutter)
     }
 

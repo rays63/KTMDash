@@ -87,3 +87,17 @@ KTMDash does **not** bundle that schema file and does **not** write to the PRPC
 channel. It only reports whether the service is present. Per the KTM-Nav-GEN3
 README, telemetry streaming is unsolved: "the service is present but the writes
 are rejected."
+
+## Artwork
+
+**KTM 200 Duke MY26 press photograph** — `KTMDash/Assets.xcassets/Duke200.imageset/duke200.png`
+
+KTM's own product image, supplied by the owner of this build and used on the
+Bike card. It is KTM AG's copyright and is not licensed for redistribution.
+
+It is here because KTMDash is a personal build that runs on one phone and is
+never published. If this app is ever distributed, shown publicly, or put in
+front of anyone else, **this image must be removed first** — replaced either
+with a photograph of the rider's own bike or with original artwork.
+
+KTMDash is not affiliated with, endorsed by, or connected to KTM AG.
