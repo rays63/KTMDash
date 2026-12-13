@@ -1,11 +1,16 @@
 import SwiftUI
 
-/// The Phase 1 ride screen: debug-first, map reduced to a strip that can be
-/// expanded or switched off entirely.
+/// The ride screen.
 ///
-/// Turning the map off while guidance continues is the experiment that proves a
-/// visible `GMSMapView` is not required — the ride log records both the toggle
-/// and whether the feed carried on.
+/// Rider-facing, not debug-facing: the turn card leads, the map fills whatever
+/// space is left, and the engineering readouts are behind a toggle that is off
+/// by default. The phone normally rides in a pocket with the dash doing the
+/// guiding, so this screen is built for choosing a destination and for a glance
+/// at a stop — not for reading at speed.
+///
+/// Turning the map off while guidance continues is still the experiment that
+/// proves a visible `GMSMapView` is not required — the ride log records both
+/// the toggle and whether the feed carried on.
 struct RideScreen: View {
 
     @EnvironmentObject private var env: AppEnvironment
@@ -27,34 +32,13 @@ struct RideScreen: View {
                     VStack(spacing: Theme.gutter) {
                         blockers
 
-                        // GMSMapView asserts at init if the Maps SDK was never
-                        // given an API key (+[GMSServices checkServicePreconditions]
-                        // raises, which aborts the app), so the map is only built
-                        // once the bootstrap has succeeded.
-                        if settings.showMap, settings.provider == .osm {
-                            ZStack(alignment: .bottomTrailing) {
-                                OSMMapView(route: env.osm.route, followsUser: true)
-                                // Required by the OSM tile policy: visible,
-                                // never hidden behind other UI.
-                                OSMAttribution()
-                            }
-                            .frame(height: mapExpanded ? 380 : 140)
-                            .clipShape(RoundedRectangle(cornerRadius: Theme.corner))
-                            .overlay(alignment: .topTrailing) { mapToggle }
-                            .animation(.easeInOut(duration: 0.2), value: mapExpanded)
-                        } else if settings.showMap {
-                            if ServicesBootstrap.result.isReady {
-                                NavMapView(session: env.navigation.session)
-                                    .frame(height: mapExpanded ? 380 : 140)
-                                    .clipShape(RoundedRectangle(cornerRadius: Theme.corner))
-                                    .overlay(alignment: .topTrailing) { mapToggle }
-                                    .animation(.easeInOut(duration: 0.2), value: mapExpanded)
-                            } else {
-                                mapPlaceholder
-                            }
-                        }
+                        TurnCard(turn: env.activeTurn,
+                                 isGuiding: env.isGuiding,
+                                 destination: env.selectedDestination?.label)
 
-                        providerChip
+                        statusStrip
+
+                        if settings.showMap { mapSection }
 
                         #if DEBUG
                         // Simulator only: start a known Kathmandu route without
@@ -71,17 +55,19 @@ struct RideScreen: View {
                         }
                         #endif
 
-                        destinationCard
+                        if settings.showDebug {
+                            DebugPanel(
+                                turn: env.activeTurn,
+                                phase: displayPhase,
+                                feedCount: env.feedCount,
+                                secondsSinceFeed: env.secondsSinceLastFeed(now: now),
+                                longestGapSec: env.longestGapSec,
+                                gpsAccuracy: env.location.accuracyMeters,
+                                dash: env.dash
+                            )
+                        }
 
-                        DebugPanel(
-                            turn: env.activeTurn,
-                            phase: displayPhase,
-                            feedCount: env.feedCount,
-                            secondsSinceFeed: env.secondsSinceLastFeed(now: now),
-                            longestGapSec: env.longestGapSec,
-                            gpsAccuracy: env.location.accuracyMeters,
-                            dash: env.dash
-                        )
+                        debugToggle
                     }
                     .padding(Theme.gutter)
                 }
@@ -167,22 +153,88 @@ struct RideScreen: View {
     }
     #endif
 
-    private var providerChip: some View {
-        HStack(spacing: 8) {
-            Image(systemName: settings.provider == .osm ? "globe.europe.africa.fill" : "g.circle.fill")
-                .foregroundStyle(Theme.accent)
-            Text(settings.provider.label.uppercased())
-                .font(Theme.label(12))
-                .foregroundStyle(Theme.primaryText)
-            Text(settings.showMap ? "map on" : "map off")
-                .font(Theme.label(11))
-                .foregroundStyle(Theme.secondaryText)
-            Spacer()
+    /// The map, sized so it is actually usable rather than a 140pt strip.
+    ///
+    /// `GMSMapView` asserts at init if the Maps SDK never got an API key
+    /// (`+[GMSServices checkServicePreconditions]` raises, which aborts the
+    /// app), so the Google map is only built once the bootstrap has succeeded.
+    @ViewBuilder
+    private var mapSection: some View {
+        Group {
+            if settings.provider == .osm {
+                ZStack(alignment: .bottomTrailing) {
+                    OSMMapView(route: env.osm.route, followsUser: true)
+                    // Required by the OSM tile policy: visible, never hidden
+                    // behind other UI.
+                    OSMAttribution()
+                }
+            } else if ServicesBootstrap.result.isReady {
+                NavMapView(session: env.navigation.session)
+            } else {
+                mapPlaceholder
+            }
         }
-        .padding(.horizontal, 12)
-        .frame(height: 34)
+        .frame(height: mapExpanded ? 460 : 260)
+        .clipShape(RoundedRectangle(cornerRadius: Theme.corner))
+        .overlay(alignment: .topTrailing) { mapToggle }
+        .animation(.easeInOut(duration: 0.2), value: mapExpanded)
+    }
+
+    /// One quiet row: which provider is routing, and whether the dash is live.
+    ///
+    /// The dash state earns its place here. It is the difference between turns
+    /// appearing on the bike and not, and it is invisible otherwise — the
+    /// alternative is discovering it at a junction.
+    private var statusStrip: some View {
+        HStack(spacing: 10) {
+            Label {
+                Text(settings.provider.label)
+                    .font(Theme.label(13))
+            } icon: {
+                Image(systemName: settings.provider == .osm ? "globe.europe.africa.fill" : "g.circle.fill")
+            }
+            .foregroundStyle(Theme.primaryText)
+
+            Divider().frame(height: 16).overlay(Theme.separator)
+
+            Label {
+                Text(dashStatus.text)
+                    .font(Theme.label(13))
+            } icon: {
+                Image(systemName: dashStatus.symbol)
+            }
+            .foregroundStyle(dashStatus.tint)
+
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 14)
+        .frame(height: 44)
+        .frame(maxWidth: .infinity)
         .background(Theme.surface)
         .clipShape(Capsule())
+    }
+
+    private var dashStatus: (text: String, symbol: String, tint: Color) {
+        if env.bike.isAuthenticated {
+            return ("Dash connected", "checkmark.circle.fill", Theme.ok)
+        }
+        switch env.bike.state {
+        case .connecting, .handshaking: return ("Dash connecting", "ellipsis.circle.fill", Theme.warn)
+        case .scanning:                 return ("Looking for dash", "dot.radiowaves.left.and.right", Theme.warn)
+        default:                        return ("Dash off", "xmark.circle.fill", Theme.secondaryText)
+        }
+    }
+
+    private var debugToggle: some View {
+        Button {
+            settings.showDebug.toggle()
+        } label: {
+            Label(settings.showDebug ? "Hide diagnostics" : "Show diagnostics",
+                  systemImage: settings.showDebug ? "chevron.up" : "chevron.down")
+                .font(Theme.label(14))
+                .foregroundStyle(Theme.secondaryText)
+                .frame(maxWidth: .infinity, minHeight: 44)
+        }
     }
 
     /// Stand-in while the Maps SDK has no key, so the layout still reads correctly.
@@ -198,7 +250,6 @@ struct RideScreen: View {
                     .foregroundStyle(Theme.secondaryText)
             }
         }
-        .frame(height: 140)
         .clipShape(RoundedRectangle(cornerRadius: Theme.corner))
     }
 
@@ -214,27 +265,6 @@ struct RideScreen: View {
                 .clipShape(Circle())
         }
         .padding(8)
-    }
-
-    private var destinationCard: some View {
-        Panel("Destination") {
-            if let destination = env.selectedDestination {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(destination.label)
-                        .font(.system(size: 20, weight: .bold))
-                        .foregroundStyle(Theme.primaryText)
-                    Text(destination.source == .placeID
-                         ? "Place ID \(destination.placeID ?? "—")"
-                         : String(format: "%.5f, %.5f", destination.latitude ?? 0, destination.longitude ?? 0))
-                        .font(Theme.readout(12))
-                        .foregroundStyle(Theme.secondaryText)
-                }
-            } else {
-                Text("No destination chosen. Use the Search tab.")
-                    .font(.system(size: 15))
-                    .foregroundStyle(Theme.secondaryText)
-            }
-        }
     }
 
     private var controlBar: some View {

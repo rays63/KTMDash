@@ -44,4 +44,12 @@ final class AppSettings: ObservableObject {
 
     /// Phase 1 diagnostic: lets the ride log prove whether guidance needs a visible map.
     @AppStorage("showMap") var showMap: Bool = true
+
+    /// Show the engineering readouts on the Ride screen.
+    ///
+    /// Off by default. They were the whole point of Phase 1 and are still how a
+    /// dash problem gets diagnosed at the roadside, but they are not what a
+    /// rider wants to see when picking a destination, so they live behind a
+    /// toggle rather than on the screen.
+    @AppStorage("showDebug") var showDebug: Bool = false
 }
