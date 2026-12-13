@@ -87,6 +87,25 @@ struct SettingsScreen: View {
                             }
                         }
 
+                        NavigationLink {
+                            LogScreen(isPushed: true)
+                        } label: {
+                            HStack {
+                                Label("Ride log", systemImage: "list.bullet.rectangle")
+                                Spacer()
+                                Image(systemName: "chevron.right")
+                                    .font(.system(size: 14, weight: .bold))
+                                    .foregroundStyle(Theme.secondaryText)
+                            }
+                            .font(.system(size: 17, weight: .semibold))
+                            .foregroundStyle(Theme.primaryText)
+                            .padding(.horizontal, Theme.gutter)
+                            .frame(height: Theme.minTouchTarget)
+                            .frame(maxWidth: .infinity)
+                            .background(Theme.surfaceRaised)
+                            .clipShape(RoundedRectangle(cornerRadius: Theme.corner))
+                        }
+
                         if env.terms.state != .accepted {
                             Button("Review Google terms") { env.terms.presentIfNeeded() }
                                 .buttonStyle(SecondaryButtonStyle())

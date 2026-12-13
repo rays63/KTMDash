@@ -108,35 +108,25 @@ struct TurnCard: View {
 
     // MARK: Not guiding
 
+    /// Shown when a destination is set but guidance has not produced a step
+    /// yet. There is no "nothing chosen" state here: the search bar above
+    /// already asks the question, so this card is simply not shown then.
     private var idleBody: some View {
         VStack(spacing: 10) {
-            if let destination {
-                Image(systemName: "location.north.circle.fill")
-                    .font(.system(size: 34, weight: .semibold))
-                    .foregroundStyle(Theme.accent)
+            Image(systemName: "location.north.circle.fill")
+                .font(.system(size: 34, weight: .semibold))
+                .foregroundStyle(Theme.accent)
 
-                Text(destination)
-                    .font(.system(size: 22, weight: .bold))
-                    .foregroundStyle(Theme.primaryText)
-                    .multilineTextAlignment(.center)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.7)
+            Text(destination ?? "Destination")
+                .font(.system(size: 22, weight: .bold))
+                .foregroundStyle(Theme.primaryText)
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+                .minimumScaleFactor(0.7)
 
-                Text(isGuiding ? "Finding your position…" : "Ready — press START")
-                    .font(.system(size: 15))
-                    .foregroundStyle(Theme.secondaryText)
-            } else {
-                Text("Where to?")
-                    .font(.system(size: 22, weight: .bold))
-                    .foregroundStyle(Theme.primaryText)
-
-                Button {
-                    onChooseDestination?()
-                } label: {
-                    Label("Choose a destination", systemImage: "magnifyingglass")
-                }
-                .buttonStyle(SecondaryButtonStyle())
-            }
+            Text(isGuiding ? "Finding your position…" : "Ready — press START")
+                .font(.system(size: 15))
+                .foregroundStyle(Theme.secondaryText)
         }
         .frame(maxWidth: .infinity)
     }

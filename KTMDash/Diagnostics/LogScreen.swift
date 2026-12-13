@@ -6,6 +6,11 @@ import SwiftUI
 /// show `feed` + `app` together and the gaps line up with backgrounding.
 struct LogScreen: View {
 
+    /// True when pushed from Settings rather than shown as a tab. A second
+    /// NavigationStack inside the first breaks the back button and the title,
+    /// so the wrapper is skipped in that case.
+    var isPushed = false
+
     @State private var enabled: Set<RideLog.Category> = Set(RideLog.Category.allCases)
     @State private var entries: [RideLog.Entry] = []
     @State private var files: [URL] = []
@@ -13,8 +18,15 @@ struct LogScreen: View {
     private let tick = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     var body: some View {
-        NavigationStack {
-            ZStack {
+        if isPushed {
+            content
+        } else {
+            NavigationStack { content }
+        }
+    }
+
+    private var content: some View {
+        ZStack {
                 Theme.background.ignoresSafeArea()
 
                 VStack(spacing: 0) {
@@ -49,7 +61,6 @@ struct LogScreen: View {
             }
             .onReceive(tick) { _ in refresh() }
             .onAppear { refresh() }
-        }
     }
 
     private var filtered: [RideLog.Entry] {

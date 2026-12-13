@@ -29,7 +29,7 @@ final class AppEnvironment: ObservableObject {
     private var cancellables = Set<AnyCancellable>()
 
     enum Tab: Hashable {
-        case ride, search, bike, log, settings
+        case ride, bike, settings
     }
 
     init(settings: AppSettings) {
@@ -130,8 +130,18 @@ final class AppEnvironment: ObservableObject {
         dash.clear()
     }
 
+    /// A destination was picked. Switch to Navigate and ask it to start.
+    ///
+    /// The screen owns starting, not this type: starting differs per provider
+    /// and the Google path has to clear the terms gate first.
     func choose(_ destination: Destination) {
         selectedDestination = destination
         selectedTab = .ride
+        pendingAutoStart = true
     }
+
+    /// Set when a freshly chosen destination should begin guidance by itself,
+    /// so picking somewhere is one action rather than "search, then press
+    /// START" - which is what made Search its own tab in the first place.
+    @Published var pendingAutoStart = false
 }

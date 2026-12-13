@@ -8,6 +8,7 @@ import SwiftUI
 struct BikeDataScreen: View {
 
     @EnvironmentObject private var bike: BikeConnection
+    @EnvironmentObject private var settings: AppSettings
 
     var body: some View {
         NavigationStack {
@@ -35,7 +36,7 @@ struct BikeDataScreen: View {
                             telemetryPanel
                             if !bike.deviceInfo.isEmpty { deviceInfoPanel }
                             buttonsPanel
-                            gattPanel
+                            if settings.showDebug { gattPanel }
                         } else {
                             ErrorBanner(level: .info,
                                         title: "Not connected",
@@ -72,40 +73,11 @@ struct BikeDataScreen: View {
                     StatusRow(label: "VIN", value: vin)
                 }
 
-                // Pairing experiments: the handshake has never completed against
-                // a real dash, so both of these need to be changeable at the bike.
-                Toggle("Full GATT scan", isOn: $bike.fullGattScan)
-                    .font(.system(size: 15))
-                    .foregroundStyle(Theme.primaryText)
-                    .tint(Theme.accent)
-                Text("Off matches KTMNav exactly (services 0700 and 0100 only). On discovers every service for the dump, but adds traffic during the handshake.")
-                    .font(.system(size: 12))
-                    .foregroundStyle(Theme.secondaryText)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-
-                Toggle("Write without response", isOn: $bike.useWriteWithoutResponse)
-                    .font(.system(size: 15))
-                    .foregroundStyle(Theme.primaryText)
-                    .tint(Theme.accent)
-
-                Text(bike.useWriteWithoutResponse
-                     ? "Auth reply sent as write-without-response."
-                     : "Auth reply sent as write-with-response (the default both reference apps use).")
-                    .font(.system(size: 12))
-                    .foregroundStyle(Theme.secondaryText)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-
-                Picker("Reply delay", selection: $bike.authReplyDelayMs) {
-                    Text("0 ms").tag(0)
-                    Text("50").tag(50)
-                    Text("150").tag(150)
-                    Text("400").tag(400)
-                }
-                .pickerStyle(.segmented)
-                Text("Delay before answering the dash's nonce.")
-                    .font(.system(size: 12))
-                    .foregroundStyle(Theme.secondaryText)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                // The handshake experiments that used to live here - full GATT
+                // scan, write-without-response, reply delay - are gone. They
+                // existed to diagnose a handshake that now works, and a wrong
+                // setting among them silently breaks the dash link. Nothing a
+                // rider needs, and three ways to break it by accident.
 
                 Button("Forget bike and clear keys") {
                     bike.forgetBike()

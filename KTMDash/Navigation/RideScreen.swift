@@ -17,6 +17,7 @@ struct RideScreen: View {
     @EnvironmentObject private var settings: AppSettings
 
     @State private var mapExpanded = false
+    @State private var showSearch = false
     @State private var now = Date()
     @State private var showStopConfirm = false
 
@@ -32,10 +33,18 @@ struct RideScreen: View {
                     VStack(spacing: Theme.gutter) {
                         blockers
 
-                        TurnCard(turn: env.activeTurn,
-                                 isGuiding: env.isGuiding,
-                                 destination: env.selectedDestination?.label,
-                                 onChooseDestination: { env.selectedTab = .search })
+                        whereToBar
+
+                        // Only once there is somewhere to go. With no
+                        // destination the card said "Where to?" directly below
+                        // a search bar saying "Where to?", which is one prompt
+                        // too many and pushed the map off the screen.
+                        if env.selectedDestination != nil || env.isGuiding {
+                            TurnCard(turn: env.activeTurn,
+                                     isGuiding: env.isGuiding,
+                                     destination: env.selectedDestination?.label,
+                                     onChooseDestination: { showSearch = true })
+                        }
 
                         statusStrip
 
@@ -78,6 +87,19 @@ struct RideScreen: View {
 
                 controlBar
             }
+        }
+        .sheet(isPresented: $showSearch) {
+            SearchScreen()
+                .environmentObject(env)
+                .environmentObject(settings)
+        }
+        .onChange(of: env.pendingAutoStart) { _, pending in
+            // A destination chosen in the sheet starts the ride by itself.
+            guard pending else { return }
+            env.pendingAutoStart = false
+            showSearch = false
+            guard canStart, !env.isGuiding else { return }
+            start()
         }
         .onReceive(tick) { now = $0 }
         .onAppear {
@@ -157,6 +179,39 @@ struct RideScreen: View {
     }
     #endif
 
+    /// The one thing a rider comes to this screen to do.
+    ///
+    /// Opens the full search - autocomplete, recents and the Google Maps link
+    /// paste - as a sheet rather than a tab, so picking somewhere and riding
+    /// there is a single action.
+    private var whereToBar: some View {
+        Button {
+            showSearch = true
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(Theme.accent)
+                Text(env.selectedDestination?.label ?? "Where to?")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(env.selectedDestination == nil ? Theme.secondaryText : Theme.primaryText)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+                if env.selectedDestination != nil {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(Theme.secondaryText)
+                }
+            }
+            .padding(.horizontal, 16)
+            .frame(height: Theme.minTouchTarget)
+            .frame(maxWidth: .infinity)
+            .background(Theme.surfaceRaised)
+            .clipShape(RoundedRectangle(cornerRadius: Theme.corner))
+            .contentShape(Rectangle())
+        }
+    }
+
     /// The map, sized so it is actually usable rather than a 140pt strip.
     ///
     /// `GMSMapView` asserts at init if the Maps SDK never got an API key
@@ -179,7 +234,7 @@ struct RideScreen: View {
                 mapPlaceholder
             }
         }
-        .frame(height: mapExpanded ? 460 : 260)
+        .frame(height: mapExpanded ? 520 : 340)
         .clipShape(RoundedRectangle(cornerRadius: Theme.corner))
         .overlay(alignment: .topTrailing) { mapToggle }
         .animation(.easeInOut(duration: 0.2), value: mapExpanded)

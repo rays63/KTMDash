@@ -1,9 +1,10 @@
 import SwiftUI
 
-/// Destination search: Places Autocomplete, recents, and a paste fallback.
+/// Destination search: Places Autocomplete, recents, and a Google Maps link paste.
 ///
-/// Typing is a parked-only activity. Choosing a destination switches straight to
-/// the Ride tab so the next action is one big START button.
+/// Typing is a parked-only activity. Presented as a sheet over Navigate rather
+/// than as its own tab, and choosing a destination begins the ride - so getting
+/// somewhere is one action instead of "search here, then press START there".
 struct SearchScreen: View {
 
     @EnvironmentObject private var env: AppEnvironment
@@ -18,6 +19,7 @@ struct SearchScreen: View {
     @State private var pasteError: String?
     @State private var resolving = false
     @FocusState private var queryFocused: Bool
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
@@ -45,9 +47,15 @@ struct SearchScreen: View {
                     .padding(Theme.gutter)
                 }
             }
-            .navigationTitle("Search")
+            .navigationTitle("Where to?")
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(Theme.background, for: .navigationBar)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("Cancel") { dismiss() }
+                        .foregroundStyle(Theme.secondaryText)
+                }
+            }
         }
     }
 
