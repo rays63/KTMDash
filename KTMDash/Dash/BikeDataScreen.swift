@@ -17,6 +17,7 @@ struct BikeDataScreen: View {
 
                 ScrollView {
                     VStack(spacing: Theme.gutter) {
+                        BikeCard()
                         connectionPanel
 
                         if bike.state == .authenticated || !bike.gattTable.isEmpty {
@@ -65,7 +66,7 @@ struct BikeDataScreen: View {
     // MARK: Panels
 
     private var connectionPanel: some View {
-        Panel("Connection") {
+        Panel("Connection detail") {
             VStack(spacing: 10) {
                 StatusRow(label: "State", value: stateText, state: stateTint)
                 StatusRow(label: "Bike", value: bike.displayName ?? "—")
