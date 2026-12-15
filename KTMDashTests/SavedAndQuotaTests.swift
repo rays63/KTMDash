@@ -106,7 +106,7 @@ final class QuotaMeterTests: XCTestCase {
     }
 
     func testStartsAtZeroWithTheFullAllowance() {
-        let meter = QuotaMeter(store: defaults)
+        let meter = QuotaMeter(store: defaults, backfill: nil)
         XCTAssertEqual(meter.used(.navigation), 0)
         XCTAssertEqual(meter.remaining(.navigation), 1_000)
         XCTAssertEqual(meter.remaining(.autocomplete), 10_000)
@@ -123,7 +123,7 @@ final class QuotaMeterTests: XCTestCase {
     }
 
     func testRecordingMovesOneMeterOnly() {
-        let meter = QuotaMeter(store: defaults)
+        let meter = QuotaMeter(store: defaults, backfill: nil)
         meter.record(.navigation)
         meter.record(.navigation)
         XCTAssertEqual(meter.used(.navigation), 2)
@@ -132,7 +132,7 @@ final class QuotaMeterTests: XCTestCase {
     }
 
     func testRemainingNeverGoesNegativeAndTheBarStaysInRange() {
-        let meter = QuotaMeter(store: defaults)
+        let meter = QuotaMeter(store: defaults, backfill: nil)
         meter.record(.navigation, count: 1_500)
         XCTAssertEqual(meter.used(.navigation), 1_500)
         XCTAssertEqual(meter.remaining(.navigation), 0, "over the cap reads as nothing left, not a negative")
@@ -140,10 +140,10 @@ final class QuotaMeterTests: XCTestCase {
     }
 
     func testCountsSurviveARelaunch() {
-        let first = QuotaMeter(store: defaults)
+        let first = QuotaMeter(store: defaults, backfill: nil)
         first.record(.autocomplete, count: 7)
 
-        let second = QuotaMeter(store: defaults)
+        let second = QuotaMeter(store: defaults, backfill: nil)
         XCTAssertEqual(second.used(.autocomplete), 7)
     }
 
@@ -152,14 +152,14 @@ final class QuotaMeterTests: XCTestCase {
         defaults.set(["navigation": 900], forKey: "quota.counts")
         defaults.set("1999-01", forKey: "quota.month")
 
-        let meter = QuotaMeter(store: defaults)
+        let meter = QuotaMeter(store: defaults, backfill: nil)
         XCTAssertEqual(meter.used(.navigation), 0, "last month's usage is not this month's")
         XCTAssertEqual(meter.remaining(.navigation), 1_000)
         XCTAssertNotEqual(meter.month, "1999-01")
     }
 
     func testResetClearsEveryMeter() {
-        let meter = QuotaMeter(store: defaults)
+        let meter = QuotaMeter(store: defaults, backfill: nil)
         meter.record(.navigation, count: 5)
         meter.record(.autocomplete, count: 5)
         meter.reset()
@@ -168,7 +168,7 @@ final class QuotaMeterTests: XCTestCase {
     }
 
     func testResetDateIsTheStartOfNextMonth()throws {
-        let meter = QuotaMeter(store: defaults)
+        let meter = QuotaMeter(store: defaults, backfill: nil)
         let reset = try XCTUnwrap(meter.resetsOn)
         XCTAssertGreaterThan(reset, .now)
 
@@ -176,5 +176,92 @@ final class QuotaMeterTests: XCTestCase {
         XCTAssertEqual(parts.day, 1, "the cap rolls over on the first of the month")
         XCTAssertEqual(parts.hour, 0)
         XCTAssertEqual(parts.minute, 0)
+    }
+}
+
+/// The one-off seed that makes December's number true.
+///
+/// Each test pins the seed to the month the test is running in, so none of
+/// this depends on the date. The production seed names December 2026; pinning
+/// is what lets the behaviour be checked in any month.
+@MainActor
+final class QuotaBackfillTests: XCTestCase {
+
+    private var defaults: UserDefaults!
+    private var suiteName: String!
+
+    override func setUp() {
+        super.setUp()
+        suiteName = "QuotaBackfillTests.\(UUID().uuidString)"
+        defaults = UserDefaults(suiteName: suiteName)
+    }
+
+    override func tearDown() {
+        defaults.removePersistentDomain(forName: suiteName)
+        super.tearDown()
+    }
+
+    /// A seed for the month we are actually in.
+    private func seedForThisMonth(_ counts: [String: Int] = ["navigation": 14,
+                                                             "autocomplete": 42])
+        -> QuotaMeter.Backfill {
+        let probe = QuotaMeter(store: UserDefaults(suiteName: "probe.\(UUID().uuidString)")!,
+                               backfill: nil)
+        return .init(month: probe.month, counts: counts)
+    }
+
+    func testSeedIsCountedAsUsage() {
+        let meter = QuotaMeter(store: defaults, backfill: seedForThisMonth())
+        XCTAssertEqual(meter.used(.navigation), 14)
+        XCTAssertEqual(meter.used(.autocomplete), 42)
+        XCTAssertEqual(meter.remaining(.navigation), 986)
+        XCTAssertEqual(meter.remaining(.autocomplete), 9_958)
+    }
+
+    /// Two launches in the same month would otherwise double the seed every
+    /// time the app opened — the bug that matters most here.
+    func testSeedIsAppliedAtMostOnce() {
+        let seed = seedForThisMonth()
+        _ = QuotaMeter(store: defaults, backfill: seed)
+        let second = QuotaMeter(store: defaults, backfill: seed)
+        XCTAssertEqual(second.used(.navigation), 14, "a second launch must not seed again")
+
+        let third = QuotaMeter(store: defaults, backfill: seed)
+        XCTAssertEqual(third.used(.navigation), 14)
+    }
+
+    /// The seed describes one month and must not appear in any other.
+    func testSeedDoesNotApplyInAnotherMonth() {
+        let wrongMonth = QuotaMeter.Backfill(month: "1999-01",
+                                             counts: ["navigation": 999])
+        let meter = QuotaMeter(store: defaults, backfill: wrongMonth)
+        XCTAssertEqual(meter.used(.navigation), 0)
+        XCTAssertEqual(meter.remaining(.navigation), 1_000)
+    }
+
+    func testRecordingAddsOnTopOfTheSeed() {
+        let meter = QuotaMeter(store: defaults, backfill: seedForThisMonth())
+        meter.record(.navigation)
+        XCTAssertEqual(meter.used(.navigation), 15)
+    }
+
+    /// After a reset the console is the source of truth, so the seed must not
+    /// creep back in on the next launch.
+    func testResetClearsTheSeedAndItDoesNotReturn() {
+        let seed = seedForThisMonth()
+        let meter = QuotaMeter(store: defaults, backfill: seed)
+        meter.reset()
+        XCTAssertEqual(meter.used(.navigation), 0)
+
+        let relaunched = QuotaMeter(store: defaults, backfill: seed)
+        XCTAssertEqual(relaunched.used(.navigation), 0,
+                       "the seed is spent; reset means reset")
+    }
+
+    /// The real seed names the month it was read in, and only that month.
+    func testProductionSeedNamesDecember2026() {
+        XCTAssertEqual(QuotaMeter.Backfill.december2026.month, "2026-12")
+        XCTAssertEqual(QuotaMeter.Backfill.december2026.counts["navigation"], 14)
+        XCTAssertEqual(QuotaMeter.Backfill.december2026.counts["autocomplete"], 42)
     }
 }

@@ -74,11 +74,55 @@ final class QuotaMeter: ObservableObject {
     private let countsKey = "quota.counts"
     private let monthKey = "quota.month"
 
-    init(store: UserDefaults = .standard) {
+    /// Usage that happened before this counter existed.
+    ///
+    /// The counter started at zero on the morning of 15 December 2026, by which
+    /// point December's allowance had already been partly spent on four days of
+    /// building and testing. Without this the panel would have claimed a full
+    /// 1,000 routes left for the rest of the month, which is a comfortable lie
+    /// and exactly the kind this panel exists to avoid.
+    ///
+    /// It is a value rather than a constant inside the type so that the type
+    /// stays testable: left to a hard-coded month, every test of an empty
+    /// counter would pass or fail depending on what day it ran.
+    struct Backfill {
+        /// The month this describes, as "2026-12". Applied in no other month,
+        /// so it expires by itself.
+        let month: String
+        let counts: [String: Int]
+
+        /// Read off the Cloud console's Maps Platform Metrics page on
+        /// 15 December 2026: Navigation SDK 14 requests, Places API (New) 42.
+        ///
+        /// The 50 requests on the legacy Places API SKU shown alongside them
+        /// are deliberately not included: nothing in KTMDash knowingly calls
+        /// legacy Places, it is a different SKU with its own cap, and guessing
+        /// it into this number would make the figure less true, not more.
+        static let december2026 = Backfill(month: "2026-12",
+                                           counts: ["navigation": 14, "autocomplete": 42])
+    }
+
+    private let backfill: Backfill?
+
+    init(store: UserDefaults = .standard, backfill: Backfill? = .december2026) {
         self.store = store
+        self.backfill = backfill
         month = store.string(forKey: monthKey) ?? Self.monthKey(for: .now)
         counts = store.dictionary(forKey: countsKey) as? [String: Int] ?? [:]
         rollOverIfNeeded()
+        applyBackfillOnce()
+    }
+
+    /// Adds the pre-counter usage, at most once, and only in its own month.
+    private func applyBackfillOnce() {
+        guard let backfill, month == backfill.month else { return }
+        let flag = "quota.backfill.\(backfill.month)"
+        guard !store.bool(forKey: flag) else { return }
+        for (meter, value) in backfill.counts {
+            counts[meter, default: 0] += value
+        }
+        store.set(true, forKey: flag)
+        persist()
     }
 
     // MARK: Reading
