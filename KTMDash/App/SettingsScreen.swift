@@ -6,6 +6,7 @@ struct SettingsScreen: View {
     @EnvironmentObject private var env: AppEnvironment
     @EnvironmentObject private var settings: AppSettings
     @State private var showLicences = false
+    @StateObject private var quota = QuotaMeter.shared
 
     var body: some View {
         NavigationStack {
@@ -83,6 +84,8 @@ struct SettingsScreen: View {
                             }
                         }
 
+                        quotaPanel
+
                         NavigationLink {
                             LogScreen(isPushed: true)
                         } label: {
@@ -121,6 +124,103 @@ struct SettingsScreen: View {
             .angularTitle("Settings")
             .sheet(isPresented: $showLicences) { LicenceSheet() }
         }
+    }
+
+    // MARK: Google free tier
+
+    /// What is left of Google's monthly free allowance.
+    ///
+    /// Counted here, not fetched: Google has no API that tells a client holding
+    /// an API key how much quota it has left — usage lives in the Cloud console
+    /// behind OAuth. So this is KTMDash's own tally of the billable calls it
+    /// made, which is exact for this app and blind to anything else using the
+    /// same key. The panel says so rather than implying it came from Google.
+    private var quotaPanel: some View {
+        Panel("Google free tier") {
+            VStack(spacing: 14) {
+                ForEach(Array(QuotaMeter.Meter.allCases.enumerated()), id: \.element) { index, meter in
+                    if index > 0 {
+                        Rectangle().fill(Theme.hairline).frame(height: 1)
+                    }
+                    quotaRow(meter)
+                }
+
+                Rectangle().fill(Theme.hairline).frame(height: 1)
+
+                HStack {
+                    Text("Map").font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(Theme.primaryText)
+                    Spacer()
+                    Text("Unlimited, free")
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(Theme.ok)
+                }
+                Text("Maps SDK for iOS without a map ID is free with no cap. KTMDash sets no map ID.")
+                    .font(.system(size: 11))
+                    .foregroundStyle(Theme.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                Rectangle().fill(Theme.hairline).frame(height: 1)
+
+                Text(quotaFootnote)
+                    .font(.system(size: 11))
+                    .foregroundStyle(Theme.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                Button("Reset this counter") { quota.reset() }
+                    .buttonStyle(SecondaryButtonStyle())
+            }
+        }
+    }
+
+    private func quotaRow(_ meter: QuotaMeter.Meter) -> some View {
+        let used = quota.used(meter)
+        let left = quota.remaining(meter)
+        let fraction = quota.fraction(meter)
+        // Amber at four fifths, red when the free allowance is gone.
+        let tint: Color = left == 0 ? Theme.danger : (fraction > 0.8 ? Theme.warn : Theme.accent)
+
+        return VStack(spacing: 6) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(meter.title)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(Theme.primaryText)
+                Spacer()
+                Text("\(left.formatted()) left")
+                    .font(.system(size: 15, weight: .bold, design: .rounded))
+                    .foregroundStyle(tint)
+            }
+
+            GeometryReader { geometry in
+                ZStack(alignment: .leading) {
+                    Rectangle().fill(Theme.surfaceRaised)
+                    Rectangle().fill(tint).frame(width: max(2, geometry.size.width * fraction))
+                }
+            }
+            .frame(height: 6)
+            .clipShape(AngularShape(cut: 2))
+
+            HStack {
+                Text("\(used.formatted()) of \(meter.freeCap.formatted()) \(meter.unit)")
+                    .font(.system(size: 11))
+                    .foregroundStyle(Theme.secondaryText)
+                Spacer()
+            }
+        }
+    }
+
+    private var quotaFootnote: String {
+        let reset = quota.resetsOn.map {
+            $0.formatted(.dateTime.day().month(.abbreviated))
+        } ?? "next month"
+        return [
+            "KTMDash's own count of the billable calls it has made since \(quota.month).",
+            "Google publishes no remaining-quota API, so this is not their figure — the",
+            "Cloud console is. It resets on \(reset), and it cannot see usage by anything",
+            "else on the same key or billing account.",
+        ].joined(separator: " ")
     }
 }
 

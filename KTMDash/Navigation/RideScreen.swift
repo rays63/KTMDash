@@ -20,6 +20,9 @@ struct RideScreen: View {
     @State private var showSearch = false
     @State private var now = Date()
     @State private var showStopConfirm = false
+    /// When the current route request went out, so a stalled one can be
+    /// abandoned rather than leaving a dead button in front of the rider.
+    @State private var routingSince: Date?
 
     /// Drives the "seconds since last feed" readout.
     private let tick = Timer.publish(every: 0.5, on: .main, in: .common).autoconnect()
@@ -87,10 +90,16 @@ struct RideScreen: View {
             start()
         }
         .onReceive(tick) { now = $0 }
+        .onChange(of: env.isRouting) { _, routing in
+            routingSince = routing ? .now : nil
+        }
         .onAppear {
             env.bootstrapPermissions()
             #if DEBUG
             maybeStartAutomatedTestRide()
+            // Simulator harness: `-KTMDashOpenSearch YES` opens the search
+            // sheet on launch, which simctl cannot do by tapping.
+            if UserDefaults.standard.bool(forKey: "KTMDashOpenSearch") { showSearch = true }
             #endif
         }
     }
@@ -328,16 +337,38 @@ struct RideScreen: View {
         .padding(8)
     }
 
+    /// START, then a busy state, then STOP.
+    ///
+    /// The busy state is the fix for START not appearing to do anything: a
+    /// route call takes a moment, and for that moment the button used to stay
+    /// orange and tappable, so a second press fired a second route request.
+    ///
+    /// It is disabled rather than hidden, and only for a while: if no route has
+    /// come back after `routingPatience` the button becomes CANCEL, because a
+    /// permanently dead control is the wrong thing to hand someone at a kerb.
     private var controlBar: some View {
         HStack(spacing: 10) {
             if env.isGuiding {
                 Button("STOP") { showStopConfirm = true }
                     .buttonStyle(PrimaryButtonStyle(tint: Theme.danger))
+            } else if env.isRouting {
+                if routingHasStalled {
+                    Button("CANCEL") { cancelRouting() }
+                        .buttonStyle(PrimaryButtonStyle(tint: Theme.danger))
+                } else {
+                    Button {} label: {
+                        HStack(spacing: 12) {
+                            ProgressView().tint(Theme.secondaryText)
+                            Text("Starting…")
+                        }
+                    }
+                    .buttonStyle(PrimaryButtonStyle())
+                    .disabled(true)
+                }
             } else {
                 Button("START") { start() }
                     .buttonStyle(PrimaryButtonStyle())
                     .disabled(!canStart)
-                    .opacity(canStart ? 1 : 0.4)
             }
 
             Button {
@@ -370,6 +401,23 @@ struct RideScreen: View {
     }
 
     // MARK: Actions
+
+    /// How long to wait for a route before offering a way out. Generous: a
+    /// slow connection in the valley is normal, and cancelling a route that
+    /// was about to arrive is its own annoyance.
+    private static let routingPatience: TimeInterval = 12
+
+    private var routingHasStalled: Bool {
+        guard let routingSince else { return false }
+        return now.timeIntervalSince(routingSince) > Self.routingPatience
+    }
+
+    private func cancelRouting() {
+        RideLog.shared.log(.nav, "routing_cancelled_by_rider",
+                           ["afterSec": String(format: "%.0f", now.timeIntervalSince(routingSince ?? now))])
+        env.stopNavigation()
+        routingSince = nil
+    }
 
     private var canStart: Bool {
         guard env.selectedDestination != nil, env.location.status.isUsable else { return false }

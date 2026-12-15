@@ -120,6 +120,15 @@ final class AppEnvironment: ObservableObject {
         settings.provider == .osm ? osm.isGuiding : navigation.isGuiding
     }
 
+    /// A route has been asked for and no answer has come back.
+    ///
+    /// The Ride screen needs this as its own state: without it START stayed
+    /// START — enabled, orange, and tappable again — for the whole of the route
+    /// call, so pressing it looked like it had done nothing.
+    var isRouting: Bool {
+        settings.provider == .osm ? osm.phase == .routing : navigation.phase == .routing
+    }
+
     var activeTurn: TurnUpdate {
         settings.provider == .osm ? osm.turn : navigation.turn
     }

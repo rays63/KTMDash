@@ -101,6 +101,9 @@ final class NavigationService: NSObject, ObservableObject {
         destinationTitle = title
         phase = .routing
         resetFeedStats()
+        // Billed per destination requested, whatever the route call returns,
+        // so it is counted here rather than in the callback.
+        QuotaMeter.shared.record(.navigation)
         RideLog.shared.log(.nav, "set_destinations", [
             "title": title,
             "placeID": waypoint.placeID ?? "—",

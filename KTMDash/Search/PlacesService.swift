@@ -84,6 +84,10 @@ final class PlacesService: ObservableObject {
         }
         request.filter = filter
 
+        // One billable Autocomplete request per call, because our sessions
+        // never close. See the note at the top of this file.
+        QuotaMeter.shared.record(.autocomplete)
+
         let results: [GMSAutocompleteSuggestion] = await withCheckedContinuation { continuation in
             // GMSPlacesClient methods must be called from the main thread.
             GMSPlacesClient.shared().fetchAutocompleteSuggestions(from: request) { suggestions, error in

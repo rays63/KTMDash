@@ -12,12 +12,19 @@ struct SearchScreen: View {
     @StateObject private var places = PlacesService()
     @StateObject private var nominatim = NominatimClient()
     @StateObject private var recents = RecentDestinations()
+    @StateObject private var saved = SavedPlaces()
 
     @State private var query = ""
     @State private var pasteText = ""
     @State private var showPaste = false
     @State private var pasteError: String?
     @State private var resolving = false
+    /// Non-nil while the next pick goes into Home or Work instead of starting
+    /// a ride.
+    @State private var pickingFor: SavedPlaces.Slot?
+    /// Transient confirmation, so the rider sees which place was saved even
+    /// though the stored label is only "Home" or "Work".
+    @State private var savedNotice: String?
     @FocusState private var queryFocused: Bool
     @Environment(\.dismiss) private var dismiss
 
@@ -28,7 +35,21 @@ struct SearchScreen: View {
 
                 ScrollView {
                     VStack(spacing: Theme.gutter) {
+                        if let pickingFor {
+                            ErrorBanner(level: .info,
+                                        title: "Choose your \(pickingFor.label.lowercased())",
+                                        message: "Search for the place, then tap it. It will be saved instead of starting a ride.",
+                                        actionTitle: "Cancel",
+                                        action: { self.pickingFor = nil })
+                        }
+
+                        if let savedNotice {
+                            ErrorBanner(level: .info, title: "Saved", message: savedNotice)
+                        }
+
                         searchField
+
+                        savedSection
 
                         if Secrets.state != .present, settings.provider == .google {
                             ErrorBanner(level: .error,
@@ -103,6 +124,82 @@ struct SearchScreen: View {
         .angularCard(cut: 12)
     }
 
+    // MARK: Home and Work
+
+    /// Two tiles above everything else: the destinations worth reaching
+    /// without typing. Hidden while a search is in progress, where they would
+    /// only be in the way of the results.
+    @ViewBuilder
+    private var savedSection: some View {
+        if query.isEmpty, pickingFor == nil {
+            HStack(spacing: 10) {
+                ForEach(SavedPlaces.Slot.allCases) { slot in
+                    savedTile(slot)
+                }
+            }
+        }
+    }
+
+    private func savedTile(_ slot: SavedPlaces.Slot) -> some View {
+        let destination = saved[slot]
+        return Button {
+            if let destination {
+                recents.add(destination)
+                env.choose(destination)
+            } else {
+                pickingFor = slot
+                queryFocused = true
+            }
+        } label: {
+            VStack(spacing: 8) {
+                GlyphTile(size: 40, active: destination != nil) {
+                    Image(systemName: slot.symbol)
+                        .font(.system(size: 17, weight: .bold))
+                }
+                Text(slot.label).captionLabel(11)
+                Text(destination == nil ? "Not set" : "Tap to ride")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(destination == nil ? Theme.secondaryText : Theme.primaryText)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 14)
+            .angularCard(active: destination != nil, cut: 12)
+        }
+        .buttonStyle(.plain)
+        .contextMenu {
+            Button {
+                pickingFor = slot
+                queryFocused = true
+            } label: {
+                Label(destination == nil ? "Set \(slot.label.lowercased())" : "Change \(slot.label.lowercased())",
+                      systemImage: "pencil")
+            }
+            if destination != nil {
+                Button(role: .destructive) {
+                    saved.clear(slot)
+                } label: {
+                    Label("Clear \(slot.label.lowercased())", systemImage: "trash")
+                }
+            }
+        }
+        .accessibilityLabel(destination == nil
+                            ? "\(slot.label), not set"
+                            : "Ride to \(slot.label)")
+    }
+
+    /// The menu offered on every result, so a place can go straight into a slot
+    /// without first entering pick mode.
+    @ViewBuilder
+    private func saveMenu(for destination: Destination, name: String) -> some View {
+        ForEach(SavedPlaces.Slot.allCases) { slot in
+            Button {
+                store(destination, as: slot, named: name)
+            } label: {
+                Label("Save as \(slot.label.lowercased())", systemImage: slot.symbol)
+            }
+        }
+    }
+
     // MARK: Results
 
     @ViewBuilder
@@ -158,6 +255,10 @@ struct SearchScreen: View {
                         .angularCard(cut: 12)
                     }
                     .buttonStyle(.plain)
+                    .contextMenu {
+                        saveMenu(for: Destination.point(place.coordinate, label: osmLabel(place)),
+                                 name: osmLabel(place))
+                    }
                 }
                 Text("Search results © OpenStreetMap contributors (ODbL)")
                     .font(.system(size: 10))
@@ -197,6 +298,10 @@ struct SearchScreen: View {
                         choose(suggestion)
                     } label: {
                         SuggestionRow(suggestion: suggestion)
+                    }
+                    .contextMenu {
+                        saveMenu(for: Destination.place(id: suggestion.id, label: suggestion.primary),
+                                 name: suggestion.primary)
                     }
                     .buttonStyle(.plain)
                 }
@@ -288,9 +393,17 @@ struct SearchScreen: View {
     /// Stores the rider-facing label plus coordinates. OSM data is ODbL, and
     /// keeping the display name locally for a personal app is within that.
     private func chooseOSM(_ place: NominatimClient.Place) {
-        let label = place.displayName.split(separator: ",").first.map(String.init)
-            ?? place.displayName
+        let label = osmLabel(place)
         let destination = Destination.point(place.coordinate, label: label)
+
+        if let slot = pickingFor {
+            store(destination, as: slot, named: label)
+            nominatim.reset()
+            query = ""
+            queryFocused = false
+            return
+        }
+
         recents.add(destination)
         env.choose(destination)
         nominatim.reset()
@@ -298,14 +411,43 @@ struct SearchScreen: View {
         queryFocused = false
     }
 
+    private func osmLabel(_ place: NominatimClient.Place) -> String {
+        place.displayName.split(separator: ",").first.map(String.init) ?? place.displayName
+    }
+
     private func choose(_ suggestion: PlacesService.Suggestion) {
         // The label is the rider-facing name; Google's secondary text is not stored.
         let destination = Destination.place(id: suggestion.id, label: suggestion.primary)
-        recents.add(destination)
-        env.choose(destination)
         places.endSession()      // selection ends the autocomplete session
         query = ""
         queryFocused = false
+
+        if let slot = pickingFor {
+            store(destination, as: slot, named: suggestion.primary)
+            return
+        }
+
+        recents.add(destination)
+        env.choose(destination)
+    }
+
+    /// Puts a place into Home or Work and stays on this screen.
+    ///
+    /// `named` is only used for the confirmation line, which is on screen for a
+    /// few seconds and never written to disk: what gets stored is the Place ID
+    /// and the word "Home" or "Work".
+    private func store(_ destination: Destination, as slot: SavedPlaces.Slot, named name: String) {
+        saved.save(destination, to: slot)
+        pickingFor = nil
+        query = ""
+        queryFocused = false
+        places.endSession()
+        nominatim.reset()
+        savedNotice = "\(name) is now your \(slot.label.lowercased())."
+        Task {
+            try? await Task.sleep(for: .seconds(4))
+            withAnimation { savedNotice = nil }
+        }
     }
 
     private func resolvePaste() {
@@ -336,11 +478,17 @@ struct SearchScreen: View {
     }
 
     private func accept(_ destination: Destination) {
-        recents.add(destination)
-        env.choose(destination)
         pasteText = ""
         showPaste = false
         pasteError = nil
+
+        if let slot = pickingFor {
+            store(destination, as: slot, named: destination.label)
+            return
+        }
+
+        recents.add(destination)
+        env.choose(destination)
     }
 }
 

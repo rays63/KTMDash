@@ -101,10 +101,11 @@ front of anyone else, check first that whoever drew it is happy for it to
 travel with the app.
 
 **"KTM" wordmark** — `KTMDash/Assets.xcassets/KTMMark.imageset/`
+and the app icon, `KTMDash/Assets.xcassets/AppIcon.appiconset/appicon.png`
 
-The Bike tab icon and the badge on the Bike card. This is our own rendering of
-the letters K-T-M in a condensed italic face, drawn for this app — it is not
-KTM's logo file. The word KTM is nonetheless KTM AG's trademark, and using it
+The Bike tab icon, the badge on the Bike card, and the home-screen icon. This
+is our own rendering of the letters K-T-M in a condensed italic face, drawn for
+this app — it is not KTM's logo file. The word KTM is nonetheless KTM AG's trademark, and using it
 to mark an app is something only they can license.
 
 It is acceptable here for the same reason as the illustration: one phone, never
