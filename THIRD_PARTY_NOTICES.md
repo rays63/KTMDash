@@ -95,10 +95,7 @@ are rejected."
 A stylised illustration of the bike, supplied by the owner of this build and
 used on the Bike card, with its background cut out for this app.
 
-It is here because KTMDash is a personal build that runs on one phone and is
-never published. If this app is ever distributed, shown publicly, or put in
-front of anyone else, check first that whoever drew it is happy for it to
-travel with the app.
+Used with the permission of its owner, who is also the owner of this build.
 
 **"KTM" wordmark** — `KTMDash/Assets.xcassets/KTMMark.imageset/`
 and the app icon, `KTMDash/Assets.xcassets/AppIcon.appiconset/appicon.png`
@@ -108,9 +105,17 @@ is our own rendering of the letters K-T-M in a condensed italic face, drawn for
 this app — it is not KTM's logo file. The word KTM is nonetheless KTM AG's trademark, and using it
 to mark an app is something only they can license.
 
-It is acceptable here for the same reason as the illustration: one phone, never
-published, no one else sees it. **If this app is ever distributed or shown
-publicly, replace this mark**, because a KTM badge on an app that is not KTM's
-is exactly the kind of use a trademark exists to prevent.
+The source for this repository is public, but the app itself is not
+distributed: it is built and installed on one phone, by its owner, for his own
+bike. It is not on the App Store, there is no binary release, and it is not
+offered to anyone else.
+
+That is the basis on which the mark is used here — identifying which motorcycle
+this personal project talks to, not badging a product. No sponsorship,
+endorsement or affiliation is claimed or implied, and none exists. If KTM AG
+would prefer the mark not be used this way, it will be removed on request.
+
+Anyone forking this with the intention of distributing it, or of putting it in
+front of users other than themselves, should replace the mark first.
 
 KTMDash is not affiliated with, endorsed by, or connected to KTM AG.
