@@ -1,16 +1,49 @@
 # KTMDash
 
 Personal iOS app that searches with Google Places, navigates with the Google
-Navigation SDK, and (Phase 2) pushes turn-by-turn instructions over Bluetooth LE
-to the Gen-3 TFT dash of a KTM Duke 200 (2026).
+Navigation SDK, and pushes turn-by-turn instructions over Bluetooth LE to the
+Gen-3 TFT dash of a KTM Duke 200 (2026) — so the phone can stay in a pocket and
+the bike does the guiding.
 
-Built for one rider, one phone, one bike, in Kathmandu. Never published.
-
-> **Status: Phase 1, in progress.** The project scaffold builds and runs.
-> Search, navigation and the debug feed are not implemented yet.
-> This README is completed at the end of Phase 1.
+Built for one rider, one phone, one bike, in Kathmandu, which drives on the
+left. Not a product.
 
 ---
+
+## What is actually proven
+
+This project separates what has been seen working from what has merely been
+written, because on the dash side the difference is most of the risk. Nothing
+below is marked done on the strength of the code compiling.
+
+| | State |
+|---|---|
+| Routing in Nepal | **Works.** Real routes from the Kathmandu valley, no errors against the Navigation SDK. |
+| Places autocomplete in Nepal | **Works.** Returns real Kathmandu places. |
+| Dash handshake and authentication | **Works on the bike.** Verified 13 Dec 2026: silent reconnect from the stored key pool, link stable, the dash greeted the rider by name. |
+| Writing text to a dash slot | **Works on the bike.** Confirmed by eye on the dash. |
+| Turns reaching the dash during a live ride | **Not yet verified.** The bridge is written and unit-tested; it has never run a real route end to end on the bike. |
+| Devanagari road names on the dash | **Not yet verified.** The dash font has no Devanagari glyphs, so names are romanised (`लाजिम्पाट सडक` → `Lajimpat Sadak`) before being sent. Tested in isolation, not on the dash. |
+| Which dash slot shows which field | **Unknown.** Writes are accepted; where each value physically lands on the 5" display has not been mapped. |
+| Guidance with the screen locked | **Not yet verified.** Google document background location and notifications but never state that the `didUpdateNavInfo` feed keeps its cadence when locked. The ride log exists to answer this. |
+| Bike telemetry (RPM, fuel, odometer…) | **Not solved by anyone.** See Known limitations. |
+
+---
+
+## What it does
+
+- **Search** — Places Autocomplete, recent destinations, **Home and Work** in
+  one tap, or paste a Google Maps link or a `lat,lng` pair.
+- **Navigate** — Google routing with live re-routing, or an OpenStreetMap stack
+  that needs no API key at all. Switchable in Settings.
+- **Dash** — maps each Google manoeuvre to the dash's own icon table (all 66 of
+  them, with left-hand-traffic roundabout exits), formats distance, ETA and road
+  name to fit the dash's byte budget, and writes them over BLE.
+- **Free-tier counter** — Settings shows how much of Google's monthly free
+  allowance this app has spent. It counts locally rather than fetching: Google
+  publish no remaining-quota API for a client holding an API key.
+- **Ride log** — every route, feed update and dash write as JSONL, exportable
+  from the phone. This is how the unverified rows above get settled.
 
 ## Requirements
 
@@ -39,8 +72,8 @@ not need to be added separately. Places does.
 
 ### 1. Google Cloud
 
-Enable these APIs on a project with **billing enabled** (the Navigation Request
-SKU has no free tier):
+Enable these APIs on a project with **billing enabled** — billing must be on
+even while you stay inside the free allowances:
 
 - Navigation SDK for iOS (`navigationsdk.googleapis.com`)
 - Maps SDK for iOS
@@ -49,6 +82,24 @@ SKU has no free tier):
 Create an API key and restrict it:
 - **Application restriction:** iOS apps → bundle ID `ray.Ktmdash.np`
 - **API restriction:** the three APIs above only
+
+The bundle ID is case-sensitive, and the console accepts a wrong case without
+complaint — a key restricted to `ray.ktmdash.np` rejects `ray.Ktmdash.np` with
+`PERMISSION_DENIED`, which costs an hour to diagnose. Restriction changes also
+take a minute or two to propagate.
+
+**Free allowances, per billing account, per month** (verified December 2026
+against [Google's pricing list](https://developers.google.com/maps/billing-and-pricing/pricing)):
+
+| SKU | Free | Then |
+|---|---|---|
+| Navigation Request (Enterprise) | 1,000 | $25 / 1,000 |
+| Autocomplete, per request (Essentials) | 10,000 | $2.83 / 1,000 |
+| Mobile Native Dynamic Maps | Unlimited | — |
+
+Starting guidance, re-routing and traffic updates cost nothing beyond the route
+request. The map is free only *without* a map ID; adding one moves it to the
+Dynamic Maps SKU and a 10,000 cap.
 
 ### 2. Local secrets
 
@@ -77,17 +128,26 @@ xcodebuild test -project KTMDash.xcodeproj -scheme KTMDash \
 ```
 Config/           xcconfig build settings, Info.plist
 KTMDash/
-  App/            entry point, SDK bootstrap, settings, theme, environment
+  App/            entry point, SDK bootstrap, settings, theme, shape language,
+                  free-tier counter, environment
   Permissions/    location, notifications, Google terms gate
-  Search/         Places autocomplete, link parser, recents
-  Navigation/     session wrapper, turn model, ride screen, debug panel
+  Search/         Places autocomplete, link parser, recents, Home and Work
+  Navigation/     session wrapper, turn model, ride screen, turn card
+  Mapping/        manoeuvre -> dash icon, dash text formatting, the BLE bridge
+  OSM/            Nominatim, OSRM, on-phone guidance engine, tile map
   Dash/           vendored KTMNav BLE stack + read-only bike diagnostics
   Diagnostics/    JSONL ride log and viewer
 KTMDashTests/     unit tests
 ```
 
-Five tabs: **Ride** (debug-first, collapsible map), **Search**, **Bike**
-(read-only diagnostics), **Log**, **Settings**.
+Three tabs: **Navigate** (destination, turn card, map), **Bike** (the machine
+and read-only diagnostics), **Settings**. Search is a sheet over Navigate, not
+a tab, so choosing a destination and riding there is one action. The ride log
+lives under Settings — it is for diagnosing a problem, not for mid-ride.
+
+The look is dark, angular and orange: corners cut at 45°, uppercase tracked
+labels, and orange used only to mean *this is live*. Large touch targets, and
+nothing that needs a careful tap.
 
 `KTMDash/` and `KTMDashTests/` are Xcode *file-system synchronized groups*
 (`objectVersion = 77`): new Swift files are picked up from disk automatically,
@@ -141,13 +201,11 @@ https://operations.osmfoundation.org/policies/tiles/
 
 ## Known limitations
 
-- **Nepal coverage is unverified.** No Google doc states that the Navigation SDK
-  is unavailable in any country, and none lists coverage. Unproven until a real
-  route request succeeds in Kathmandu.
-- **Background feed behaviour is unverified.** Google documents background
-  *location updates* and background *notifications*, but never states that the
-  `didUpdateNavInfo` feed keeps its cadence with the screen locked. The Phase 1
-  ride log is designed to answer this empirically.
+- **Background feed behaviour is unverified.** Google document background
+  *location updates* and background *notifications*, but never state that the
+  `didUpdateNavInfo` feed keeps its cadence with the screen locked. The ride
+  log is designed to answer this empirically. This is the one that matters: the
+  whole point is a phone in a pocket.
 - **OSRM has no motorcycle profile.** The demo server offers car, foot and
   bike; KTMDash uses the car profile, same as the Google side uses driving.
 - **The OSRM demo server offers no uptime guarantee** and asks for
@@ -157,7 +215,14 @@ https://operations.osmfoundation.org/policies/tiles/
   uses `GMSNavigationTravelMode.driving`.
 - **Places session tokens will not close.** The design passes a Place ID straight
   to a navigation waypoint and never calls Place Details, so autocomplete is
-  billed per request rather than per session.
+  billed per request (10,000 free a month) rather than under the session SKU,
+  which is unlimited and free. A deliberate trade: closing the session would
+  mean a Place Details call we do not otherwise need.
+- **The free-tier counter is ours, not Google's.** Google publish no API that
+  tells a client holding an API key how much free quota is left — usage lives
+  in the Cloud console behind OAuth. So the counter tallies the calls this app
+  makes: exact for this app, blind to anything else on the same key or billing
+  account. The console is the source of truth.
 - **Bike telemetry is not available.** A 64-datapoint signal schema exists
   (RPM, gear, fuel level and range, odometer, coolant and oil temperature, lean
   angle, wheel speeds, TPMS) and its wire format over the dash's PRPC channel
@@ -170,11 +235,33 @@ https://operations.osmfoundation.org/policies/tiles/
 - **Whether a Duke 200 exposes PRPC at all is unknown** until the Bike tab is
   run against the real bike. Service presence varies by model year and firmware.
 - **KTM Connect must not be connected to the bike at the same time** as KTMDash.
+- **Nor any other app that speaks this protocol.** Two apps registered for BLE
+  state restoration both receive the dash's handshake nonce over one
+  multiplexed link and both answer it, and the dash takes whichever reply lands
+  first. That failure looks exactly like broken crypto and cost days to find.
+  If the handshake will not complete, check what else is installed.
+
+## Tests
+
+95 unit tests, run with the `xcodebuild test` command above. They cover the
+parts where being wrong is expensive and a human would not notice: the
+manoeuvre-to-dash-icon table (all 66, including that left- and right-hand
+traffic never share a roundabout icon), distance and ETA strings that must fit
+a fixed byte budget, Devanagari romanisation, Google Maps link parsing, the
+free-tier counter's month rollover, and that the redacted key status can never
+contain the key.
+
+They do not, and cannot, test the dash. That is what the bike is for.
 
 ## Credits
 
-See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). The Phase 2 dash protocol
-comes from [KTMNav](https://github.com/vxnu20/KTMNav) (MIT), itself ported from
-[KTM-Nav-GEN3](https://github.com/Pavanayi1/KTM-Nav-GEN3) (MIT).
+The dash protocol comes from [KTMNav](https://github.com/vxnu20/KTMNav) (MIT),
+itself ported from [KTM-Nav-GEN3](https://github.com/Pavanayi1/KTM-Nav-GEN3)
+(MIT). Both carry their licence notices in the vendored files. KTMDash does not
+reuse KTMNav's MapKit routing.
 
-Not affiliated with KTM.
+Full attributions, including the artwork and the KTM wordmark used as an icon,
+are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+**KTMDash is not affiliated with, endorsed by, or connected to KTM AG.** "KTM"
+is their trademark. This is one rider's personal project.
